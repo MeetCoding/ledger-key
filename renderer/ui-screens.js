@@ -15,7 +15,7 @@ class StartScreen extends MenuScreen {
         box.appendChild(h('div', { class: 'sect' }, h('div', { class: 'big', text: 'Welcome to LedgerKey' }),
           h('div', { class: 'muted', text: 'Keyboard-first accounting. Every screen works without a mouse; press F1 for the shortcut list.' })));
         const t = h('table'); t.appendChild(h('tr', null, h('th', { text: 'Companies in data folder' }), h('th', { text: 'Financial year from' })));
-        for (const c of (this.list || [])) t.appendChild(h('tr', null, h('td', { text: c.name }), h('td', { text: c.fyStart ? LK.fmtDateLong(c.fyStart) : '' })));
+        for (const c of (this.list || [])) t.appendChild(h('tr', null, h('td', { text: c.name + (c.group ? '  (group)' : c.encrypted ? '  (encrypted)' : c.security ? '  (security)' : '') }), h('td', { text: c.fyStart ? LK.fmtDateLong(c.fyStart) : '' })));
         if (!(this.list || []).length) t.appendChild(h('tr', null, h('td', { class: 'muted', text: 'No companies yet. Press C to create one.' }), h('td')));
         box.appendChild(h('div', { class: 'sect' }, t));
         box.appendChild(h('div', { class: 'muted', text: 'Data folder: ' + (this.dataDir || '') }));
@@ -25,11 +25,16 @@ class StartScreen extends MenuScreen {
         { label: 'Select Company', mn: 'S', run: () => Actions.selectCompany(), off: !(this.list || []).length, offMsg: 'No companies yet. Create one first.' },
         { label: 'Create Company', mn: 'C', run: () => Actions.createCompany() },
         { label: 'Restore Backup', mn: 'R', run: () => Actions.restore() },
+        { label: App.remote ? 'Server (connected)' : 'Connect to Server', mn: 'N', run: () => ServerUI.menu() },
         { label: 'Keyboard Shortcuts', mn: 'K', run: () => Actions.help() }
       ] }, { gap: true, items: [{ label: 'Quit', mn: 'Q', run: () => App.quitPrompt() }] }]
     });
   }
-  async show() { this.list = await Store.list(); this.dataDir = await Store.dataDir(); super.show(); }
+  async show() {
+    if (App.remote) { try { this.list = await App.remote.list(); } catch (e) { this.list = []; } this.dataDir = 'Server: ' + (App.remote.server ? App.remote.server.name : '') + ' (' + App.remote.url + ')'; }
+    else { this.list = await Store.list(); this.dataDir = await Store.dataDir(); }
+    super.show();
+  }
 }
 
 /* ---------------------------------------------------------------- Gateway */
@@ -182,9 +187,8 @@ function companyForm(existing) {
         const b = App.books;
         const first = b.sortedVouchers()[0];
         if (first && v.booksFrom > first.date) throw new Error('Books beginning date cannot be after the first voucher (' + LK.fmtDateLong(first.date) + ')');
-        Object.assign(b.company, { name: v.name, mailingName: v.mailingName, address: v.address, state: v.state, country: v.country, pincode: v.pincode, phone: v.phone, mobile: v.mobile,
+        b.alterCompany({ name: v.name, mailingName: v.mailingName, address: v.address, state: v.state, country: v.country, pincode: v.pincode, phone: v.phone, mobile: v.mobile,
           email: v.email, website: v.website, fyStart: v.fyStart, booksFrom: v.booksFrom, currencySymbol: v.currencySymbol, currencyName: v.currencyName });
-        b.log('Altered', 'Company', '', v.name);
         App.co.period = App.fyPeriod(b, App.date());
         await App.persist(); Toast.show('Company altered');
         return null;
@@ -354,7 +358,7 @@ function voucherTypeForm(id) {
 function featuresForm() {
   const b = App.books; const f = b.d.features;
   const yn = x => x ? 'Yes' : 'No';
-  const keys = ['warnNegativeCash', 'showCurBal', 'doubleEntryDefault', 'printAfterSave', 'maintainInventory', 'integrateInventory', 'multiGodowns', 'batches', 'bom', 'discountColumn', 'priceLevels', 'trackingNumbers', 'warnNegativeStock', 'orderProcessing', 'gst', 'shipTo'];
+  const keys = ['warnNegativeCash', 'showCurBal', 'doubleEntryDefault', 'printAfterSave', 'maintainInventory', 'integrateInventory', 'multiGodowns', 'batches', 'bom', 'discountColumn', 'priceLevels', 'trackingNumbers', 'warnNegativeStock', 'orderProcessing', 'gst', 'shipTo', 'editLog'];
   const values = {}; keys.forEach(k => { values[k] = yn(f[k]); });
   const inv = v => v.maintainInventory === 'Yes';
   return new FormScreen('Company Features', {
@@ -364,6 +368,7 @@ function featuresForm() {
       { key: 'showCurBal', label: 'Show current balances during voucher entry', type: 'yesno' },
       { key: 'doubleEntryDefault', label: 'Use double entry (Dr/Cr) for all voucher types', type: 'yesno' },
       { key: 'printAfterSave', label: 'Print voucher after saving', type: 'yesno' },
+      { key: 'editLog', label: f.editLog ? 'Edit Log is on (it cannot be switched off)' : 'Enable Edit Log (cannot be switched off once on)', type: 'yesno', sect: 'Audit', readonly: !!f.editLog },
       { key: 'gst', label: 'Enable Goods and Services Tax (GST)', type: 'yesno', sect: 'Taxation' },
       { key: 'shipTo', label: 'Show consignee (ship to) in invoices', type: 'yesno', visible: v => v.gst === 'Yes' },
       { key: 'maintainInventory', label: 'Maintain inventory', type: 'yesno', col: 'right', sect: 'Inventory' },
@@ -381,11 +386,12 @@ function featuresForm() {
       { key: 'payroll', label: 'Maintain payroll', type: 'text', readonly: true, default: OFF.payroll }
     ],
     buttons: [{ key: 'Alt+T', label: 'GST Details', run: () => Actions.gstDetails() }],
-    onAccept: v => {
+    onAccept: async v => {
       const gstWasOn = !!f.gst;
-      for (const k of keys) f[k] = !!v[k];
-      if (!f.maintainInventory) f.integrateInventory = f.integrateInventory; // kept for when inventory is switched back on
-      b.log('Altered', 'Company', '', 'Features'); b._invCache = new Map(); App.persist(); Toast.show('Features saved');
+      const next = {}; for (const k of keys) next[k] = !!v[k];
+      if (f.editLog) next.editLog = true;
+      if (next.editLog && !f.editLog && !(await Dialog.confirm('Once the Edit Log is on it cannot be switched off. Every change will be recorded with the user, time, machine and old and new values.\n\nSwitch on the Edit Log?', 'Edit Log'))) next.editLog = false;
+      b.setFeatures(next); App.persist(); Toast.show('Features saved');
       return { openGst: f.gst && (!gstWasOn || !b.company.gst) };
     },
     after: r => { App.pop(); if (r && r.openGst) Actions.gstDetails(); }
@@ -659,12 +665,13 @@ async function boot() {
   TopMenu.render();
   await App.loadSettings();
   App.reset(new StartScreen());
+  if (await bootV07()) return;
   const ids = App.settings.lastCompanies || [];
   const list = await Store.list();
   const cur = App.settings.current;
   for (const id of ids) {
     if (!list.some(c => c.id === id)) continue;
-    try { await App.openCompany(id, { keepStack: true }); } catch (e) { console.warn('could not reopen', id, e); }
+    try { await App.openCompany(id, { keepStack: true, noPrompt: true }); } catch (e) { console.warn('could not reopen', id, e); } // encrypted or secured companies wait for the user
   }
   if (App.loaded.length) {
     const c = App.loaded.find(x => x.id === cur) || App.loaded[0];

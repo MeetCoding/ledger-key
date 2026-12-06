@@ -17,5 +17,15 @@ contextBridge.exposeInMainWorld('lkHost', {
   quit: () => ipcRenderer.invoke('app:quit'),
   zoom: d => ipcRenderer.invoke('app:zoom', d),
   openPath: p => ipcRenderer.invoke('app:openPath', p),
-  info: () => ipcRenderer.invoke('app:info')
+  info: () => ipcRenderer.invoke('app:info'),
+  chooseDataDir: opts => ipcRenderer.invoke('store:chooseDataDir', opts),
+  resetDataDir: () => ipcRenderer.invoke('store:resetDataDir'),
+  backupGet: () => ipcRenderer.invoke('backup:get'),
+  backupSet: cfg => ipcRenderer.invoke('backup:set', cfg),
+  backupChooseFolder: () => ipcRenderer.invoke('backup:chooseFolder'),
+  backupRunNow: () => ipcRenderer.invoke('backup:runNow'),
+  serverStart: opts => ipcRenderer.invoke('server:start', opts),
+  serverStop: () => ipcRenderer.invoke('server:stop'),
+  serverStatus: () => ipcRenderer.invoke('server:status'),
+  serverDiscover: () => ipcRenderer.invoke('server:discover')
 });

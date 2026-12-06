@@ -281,8 +281,14 @@
     }
 
     nextId(prefix) { return prefix + (++this.d.seq); }
+    /** Current time. Server mode sets `clock` so every machine replays a change with the same timestamps. */
+    nowISO() { return this.clock ? this.clock() : new Date().toISOString(); }
     log(action, kind, id, summary) {
-      this.d.editLog.push({ at: new Date().toISOString(), user: 'Owner', action, kind, id, summary });
+      const s = this.session || {};
+      const e = { at: this.nowISO(), user: s.user || 'Owner', machine: s.machine || '', action, kind, id, summary };
+      this.d.editLog.push(e);
+      if (this.onLog) this.onLog(e);
+      return e;
     }
 
     // ----- lookups
@@ -445,7 +451,7 @@
     }
     saveVoucher(v) {
       const entries = this.validateVoucher(v);
-      const now = new Date().toISOString();
+      const now = this.nowISO();
       let rec;
       if (v.id && this.voucher(v.id)) {
         rec = this.voucher(v.id);
@@ -486,7 +492,7 @@
     }
     cancelVoucher(id) {
       const v = this.voucher(id); if (!v) throw new LedgerError('Voucher not found');
-      v.cancelled = true; v.updatedAt = new Date().toISOString();
+      v.cancelled = true; v.updatedAt = this.nowISO();
       this.log('Cancelled', 'Voucher', id, this.voucherLabel(v));
     }
     voucherLabel(v) { const t = this.vtype(v.typeId); return (t ? t.name : '?') + ' No. ' + (v.number || '') + ' dated ' + fmtDate(v.date); }
@@ -912,7 +918,7 @@
 
   const LK_HOOKS = {};
   const LK = {
-    HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
+    APP_VERSION: '0.7.0', HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
     MONTHS, WEEKDAYS, NATURE, PRIMARY_GROUPS, SUB_GROUPS, VOUCHER_BASES, BASE_BY_NAME,
     evalExpr, parseAmount, fmtAmount, fmtDrCr, parseDate, fmtDate, fmtDateLong, weekday, todayISO, addDays, addYears, fyStartOf, fyEndOf,
     newCompanyData, Books, LedgerError, parseXml, importTallyXml, norm

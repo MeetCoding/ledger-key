@@ -10,7 +10,12 @@
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (!k.startsWith('lk:company:')) continue;
-        try { const d = JSON.parse(localStorage.getItem(k)); out.push({ id: k.slice(11), name: d.company.name, fyStart: d.company.fyStart }); } catch (e) { /* skip */ }
+        try {
+          const d = JSON.parse(localStorage.getItem(k));
+          if (d.format === 'ledgerkey-encrypted') out.push({ id: k.slice(11), name: d.name, fyStart: d.fyStart, encrypted: true });
+          else if (d.format === 'ledgerkey-group') out.push({ id: k.slice(11), name: d.name, group: true, members: d.members });
+          else out.push({ id: k.slice(11), name: d.company.name, fyStart: d.company.fyStart, security: !!(d.security && d.security.enabled) });
+        } catch (e) { /* skip */ }
       }
       return out.sort((a, b) => a.name.localeCompare(b.name));
     },
@@ -49,12 +54,13 @@
     async quit() { window.__quit = true; return true; },
     async zoom(d) { const z = Math.min(2, Math.max(0.6, (parseFloat(document.body.style.zoom) || 1) + d)); document.body.style.zoom = d === 0 ? 1 : z; return z; },
     async openPath() { return ''; },
-    async info() { return { version: '0.6.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage' }; }
+    async info() { return { version: '0.7.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
   };
 
   function desktopStore() {
     const s = { kind: 'desktop' };
-    ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'openImage', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info']
+    ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'openImage', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info',
+      'chooseDataDir', 'resetDataDir', 'backupGet', 'backupSet', 'backupChooseFolder', 'backupRunNow', 'serverStart', 'serverStop', 'serverStatus', 'serverDiscover']
       .forEach(k => { s[k] = (...a) => host[k](...a); });
     return s;
   }

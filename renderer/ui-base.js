@@ -25,6 +25,8 @@ const $ = sel => document.querySelector(sel);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** Label with its mnemonic letter highlighted. */
 function mnLabel(label, mn) {
+  const tx = typeof I18n !== 'undefined' && I18n.lang !== 'en' ? I18n.tr(label) : label;
+  if (tx !== label) return h('span', null, tx, mn ? h('span', { class: 'mn-key', 'data-notr': true }, mn) : null); // translated: show the key letter after the label
   if (!mn) return document.createTextNode(label);
   const i = label.toLowerCase().indexOf(mn.toLowerCase());
   if (i < 0) return document.createTextNode(label);
@@ -96,20 +98,24 @@ const Dialog = {
     });
   },
   /** Small form: fields [{key,label,type:'date'|'text',value}]. Resolves values (dates parsed to ISO) or null. */
-  prompt(title, fields) {
+  prompt(title, fields, opts) {
+    opts = opts || {};
     return new Promise(res => {
-      const inputs = fields.map(f => h('input', { class: 'finput', value: f.type === 'date' ? LK.fmtDateLong(f.value) : (f.value || ''), autocomplete: 'off', spellcheck: 'false' }));
-      const body = h('div', { class: 'd-body' }, fields.map((f, i) => h('div', { class: 'frow' }, h('label', { text: f.label }), h('div', { class: 'fval' }, inputs[i]))));
+      const inputs = fields.map(f => h('input', { class: 'finput', type: f.type === 'password' ? 'password' : 'text', value: f.type === 'date' ? LK.fmtDateLong(f.value) : (f.value || ''), autocomplete: 'off', spellcheck: 'false', dataset: { key: f.key } }));
+      const body = h('div', { class: 'd-body' }, opts.note ? h('div', { class: 'd-note', text: opts.note }) : null,
+        fields.map((f, i) => h('div', { class: 'frow' }, h('label', { text: f.label }), h('div', { class: 'fval' }, inputs[i]))));
       const o = { el: h('div', { class: 'ov dim' }, h('div', { class: 'dialog' }, h('div', { class: 'd-title', text: title }), body,
         h('div', { class: 'd-keys' }, h('span', null, h('b', null, 'Enter'), ' Accept'), h('span', null, h('b', null, 'Esc'), ' Cancel')))) };
       let idx = 0;
       const parse = i => {
         const f = fields[i]; const v = inputs[i].value;
         if (f.type === 'date') {
+          if (!v.trim() && f.optional) return '';
           const d = LK.parseDate(v, f.value || App.date(), App.books ? { start: App.books.fyStart(f.value || App.date()) } : null);
           if (!d) { Toast.show('Invalid date: ' + v, true); return undefined; }
           inputs[i].value = LK.fmtDateLong(d); return d;
         }
+        if (f.required && !v.trim()) { Toast.show(f.label + ' cannot be empty', true); return undefined; }
         return v;
       };
       o.focus = () => { inputs[idx].focus(); inputs[idx].select(); };
@@ -338,6 +344,7 @@ const App = {
 
   top() { return this.stack[this.stack.length - 1]; },
   push(s) {
+    if (s && s instanceof ReportScreen && this.books && !this.books.can('view', 'report', Security.reportTargets(s.title))) { Toast.show('Access denied: your role cannot view ' + s.title, true); return; }
     const prev = this.top(); if (prev) prev.el.remove();
     this.stack.push(s); this.showTop();
   },
@@ -381,7 +388,10 @@ const App = {
     const s = this.top();
     $('#crumb-title').textContent = s ? s.title : '';
     $('#crumb-company').textContent = this.co ? this.co.books.company.name : '';
-    $('#tb-company').textContent = this.co ? this.co.books.company.name : 'No company loaded';
+    const sess = this.co && this.co.books.session;
+    const who = this.co ? [this.co.group ? 'Group company' : '', this.co.vk ? 'Encrypted' : '', sess && sess.userId ? 'User: ' + sess.user : '',
+      this.co.remote ? 'Server: ' + (this.remote && this.remote.server ? this.remote.server.name : '?') : ''].filter(Boolean).join(' · ') : (this.remote ? 'Server: ' + (this.remote.server ? this.remote.server.name : '') : '');
+    $('#tb-company').textContent = (this.co ? this.co.books.company.name : 'No company loaded') + (who ? '  ·  ' + who : '');
     $('#tb-date').textContent = this.co ? 'Current Date: ' + LK.weekday(this.co.date) + ', ' + LK.fmtDateLong(this.co.date) : '';
     // right bar: fixed F-key slots like Tally, then other keys, then F11/F12
     const btns = this.allButtons();
@@ -415,21 +425,23 @@ const App = {
     this.settings.current = entry ? entry.id : null;
     this.saveSettings();
   },
+  /** Open a company: local file (plain or encrypted), group company, or a company on the LAN server. Asks for passwords as needed. */
   async openCompany(id, opts) {
+    opts = opts || {};
     let entry = this.loaded.find(x => x.id === id);
     if (!entry) {
-      const json = await Store.load(id);
-      const data = JSON.parse(json);
-      if (data.format !== 'ledgerkey-company') throw new Error('Not a LedgerKey company file');
-      const books = new LK.Books(data);
+      entry = this.remote ? await Security.openRemote(id, opts) : await Security.openLocal(id, opts);
+      if (!entry) return null;
+      const books = entry.books;
+      books.session = Object.assign({ machine: this.machine }, books.session || {});
       const today = LK.todayISO();
-      const date = today >= books.company.booksFrom ? today : books.company.booksFrom;
-      entry = { id, books, date, period: null, lastType: null };
-      entry.period = this.fyPeriod(books, date);
+      entry.date = today >= books.company.booksFrom ? today : books.company.booksFrom;
+      entry.period = this.fyPeriod(books, entry.date); entry.lastType = null;
       this.loaded.push(entry);
+      if (!entry.remote && !entry.group && books.security()) { const ok = await Security.loginLocal(entry, opts); if (!ok) { this.loaded = this.loaded.filter(x => x !== entry); return null; } }
     }
     this.setCompany(entry);
-    if (!opts || !opts.keepStack) this.reset(new GatewayScreen());
+    if (!opts.keepStack) this.reset(new GatewayScreen());
     else this.chrome();
     return entry;
   },
@@ -440,6 +452,8 @@ const App = {
   shutCompany() {
     if (!this.co) return;
     const name = this.co.books.company.name;
+    if (this.co.remote) this.co.remote.client.closeCompany(this.co.remote.id);
+    else if (this.co.books.security() && !this.co.group) { this.co.books.logout(); this.persist(); }
     this.loaded = this.loaded.filter(x => x !== this.co);
     this.setCompany(this.loaded[0] || null);
     if (this.co) this.reset(new GatewayScreen()); else this.reset(new StartScreen());
@@ -448,13 +462,30 @@ const App = {
   setDate(d) { if (!this.co) return; this.co.date = d; this.chrome(); },
   setPeriod(p) { if (!this.co) return; this.co.period = p; },
   saving: Promise.resolve(),
-  persist() {
-    if (!this.co) return;
-    const { id, books } = this.co;
+  persist(entry) {
+    entry = entry || this.co;
+    if (!entry) return;
+    if (entry.remote) { const c = entry.remote; return c.client.settle(c).catch(() => null); } // the server saves
+    if (entry.group) return Promise.resolve();                                                   // consolidated view: nothing to save
+    const { id, books } = entry;
+    books.sealLog();
     const json = JSON.stringify(books.d);
-    this.saving = this.saving.then(() => Store.save(id, json)).catch(e => Toast.show('Could not save data: ' + e.message, true));
+    this.saving = this.saving.then(async () => Store.save(id, entry.vk ? await LK.encryptCompany(json, entry.vk) : json)).catch(e => Toast.show('Could not save data: ' + e.message, true));
     return this.saving;
   },
+  /** A change arrived from another user (server mode): refresh what is on screen. */
+  onRemoteChange(e) {
+    const entry = this.loaded.find(x => x.remote && x.remote.id === e.company);
+    if (!entry) return;
+    if (entry === this.co) {
+      const s = this.top();
+      if (s && !s.dirty && (s instanceof ReportScreen || s instanceof MenuScreen)) { try { if (s.rebuild) s.rebuild(); else s.show(); } catch (err) { console.warn(err); } }
+      this.chrome();
+      const me = entry.books.session || {};
+      if (e.event === 'op' && e.session && (e.session.user !== me.user || e.session.machine !== this.machine)) Toast.show('Updated by ' + e.session.user + (e.session.machine ? ' on ' + e.session.machine : ''));
+    }
+  },
+  machine: 'This computer', lastActivity: Date.now(),
   addRecent(label) {
     this.settings.recent = [label].concat((this.settings.recent || []).filter(x => x !== label)).slice(0, 8);
     this.saveSettings();
@@ -472,8 +503,8 @@ const GLOBAL_KEYS = {
   'Ctrl+Alt+W': () => Actions.share(), 'Alt+F3': () => Actions.selectCompany(), 'Ctrl+F3': () => Actions.shutCompany(),
   'Ctrl+Alt+R': () => Actions.repair(), 'Ctrl+Alt+B': () => Actions.about(), 'Ctrl+F1': () => Actions.help(), 'Ctrl+/': () => Actions.help(),
   'Ctrl+=': () => Store.zoom(0.1), 'Ctrl++': () => Store.zoom(0.1), 'Ctrl+Shift++': () => Store.zoom(0.1), 'Ctrl+-': () => Store.zoom(-0.1), 'Ctrl+0': () => Store.zoom(0),
-  'Ctrl+K': () => Toast.show('Display language: English (more languages arrive in v1.0)'),
-  'Ctrl+W': () => Toast.show('Data-entry language: English (more languages arrive in v1.0)'),
+  'Ctrl+K': () => Languages.chooseDisplay(),
+  'Ctrl+W': () => Languages.chooseEntry(),
   'Ctrl+Alt+N': () => Toast.show('No notifications')
 };
 // browser defaults we must always suppress so the keys behave like Tally
@@ -481,7 +512,9 @@ function isReserved(k) {
   return /^(Ctrl\+)?(Alt\+)?(Shift\+)?F\d{1,2}$/.test(k) || /^Ctrl\+(Alt\+)?(Shift\+)?[A-Z0-9]$/.test(k) || /^Alt\+(Shift\+)?[A-Z0-9]$/.test(k) || k === 'Alt' || k === 'Ctrl+Tab';
 }
 
+document.addEventListener('mousedown', () => { App.lastActivity = Date.now(); }, true);
 document.addEventListener('keydown', e => {
+  App.lastActivity = Date.now();
   const k = keyName(e);
   if (k === 'Alt' || k === 'Control' || k === 'Shift' || k === 'Meta') { if (k === 'Alt') e.preventDefault(); return; }
   try {

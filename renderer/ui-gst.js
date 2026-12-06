@@ -75,7 +75,7 @@ function gstDetailsForm(opts) {
         help: missing ? 'Created under Duties & Taxes where missing' : 'All tax ledgers exist' }
     ],
     onAccept: async v => {
-      if (v.state && v.state !== b.company.state) { b.company.state = v.state; }
+      if (v.state && v.state !== b.company.state) b.alterCompany({ state: v.state });
       b.setCompanyGst({ regType: v.regType, gstin: (v.gstin || '').toUpperCase(), from: v.from, periodicity: v.periodicity, lut: v.lut, lutNo: v.lutNo, lutFrom: v.lutFrom, lutTo: v.lutTo, tradeName: v.tradeName });
       if (v.createLedgers) b.ensureGstLedgers();
       await App.persist(); Toast.show('GST details saved');

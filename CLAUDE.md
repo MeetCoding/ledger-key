@@ -1,0 +1,76 @@
+# CLAUDE.md — LedgerKey
+
+Keyboard-first accounting app that copies TallyPrime's screens and shortcuts. Electron desktop app, plain JavaScript, no build step for the UI. Current build: **0.7.0 beta** (PLAN.md v0.1–v0.7). The roadmap is `docs/PLAN.md`; task status (256 tasks, done / partial / not started) is `docs/TASKS.md`. Update TASKS.md whenever a task changes state.
+
+## Map
+
+```
+main.js            Electron main: window, company files (.lkc) in the data path, dialogs, PDF, scheduled backups,
+                   data path, run-as-server, discovery, headless mode (--server)
+preload.js         window.lkHost bridge (every IPC call the renderer may make)
+server/lk-server.js  LAN server: same engine, WebSocket change log, voucher locks, UDP discovery (9051), CLI
+renderer/          everything the user sees; classic <script>s sharing one global scope, ORDER MATTERS (index.html):
+  core.js          engine: Books class, groups/ledgers/voucher types/vouchers, balances, reports, Tally XML import
+  inventory.js     extends Books.prototype: units, stock groups, godowns, items, costing, stock reports, orders
+  gst.js           extends Books.prototype: GST rules, tax computation, GSTR-1/3B, JSON, invoice data
+  security.js      extends Books.prototype: users/roles/rules, period lock, passwords, encryption, Edit Log
+                   (wraps every data-changing method), split company, consolidation (group companies)
+  remote.js        RemoteClient: server-mode client (also used by Node tests)
+  i18n.js          Hindi dictionary, DOM translation observer, phonetic transliteration (Ctrl+K / Ctrl+W)
+  store.js         Store: desktop bridge or browser localStorage fallback (used by browser tests)
+  ui-base.js       h() DOM helper, keys, Toast, Dialog, pick(), Calc, TopMenu, App (stack of screens), global keys
+  ui-forms.js      MenuScreen, FormScreen, GridScreen
+  ui-reports.js    ReportScreen + Reports.* + shortcut list (SHORTCUTS)
+  ui-voucher.js    VoucherScreen
+  ui-screens.js    Start/Gateway, masters forms, menus (Menus['Alt+K'] …), Go To, Actions, boot()
+  ui-inventory.js, ui-gst.js, ui-security.js   feature screens; ui-security.js also extends menus, Go To, Actions, VoucherScreen
+test/              node --test unit tests; Playwright e2e (*.mjs); electron-smoke.mjs
+build/build-win.mjs  Windows portable exe (electron-builder dir → resedit icon/version → portable)
+```
+
+Engine files (`core`, `inventory`, `gst`, `security`, `remote`, `i18n`) have no DOM access and load in Node with `require`. UI files are browser-only.
+
+## Rules that keep the app correct
+
+- **Money is integer paise**, signed: + Debit, − Credit. **Quantities are milli-units** (`LK.QTY_UNIT = 1000`). **GST rates are basis points** (1800 = 18%). Dates are ISO strings `YYYY-MM-DD`.
+- **Change data only through Books methods**, never by assigning to `books.d…` from UI code. Every data-changing method must be listed in `AUDITED` (security.js) or `MUTATORS`. Otherwise it is missing from the Edit Log, skips permission checks, and **does not replicate in server mode**.
+- **Changes must be deterministic.** Use `this.nowISO()` (never `new Date()`) and `this.nextId()`. In server mode each client replays the same call with the same clock and user and must get byte-identical data (the tests compare SHA-256 of the whole company). Anything random (password salts) belongs in `SERVER_ONLY` in remote.js and lk-server.js.
+- Throw `LedgerError` with a message a user can act on; the UI shows it as is.
+- New company fields need a migration in `migrate()` (core.js) and a bump of `data.version` (now 3).
+- After a change, UI code calls `App.persist()`. It handles encryption (`entry.vk`), group companies (no save) and server mode (waits for the server).
+- Keyboard: `Ctrl+A` = Accept everywhere (never use it to select text). Dispatch order: overlay → calculator → screen.onKey → right-bar/bottom buttons → GLOBAL_KEYS → Escape. Check the key is free on that screen before adding it (`grep "key: '"`).
+- Report screens are permission-checked in `App.push` via `Security.reportTargets(title)`; give new reports a title that maps there.
+- New interface text: add the Hindi string to `HI` in i18n.js. Text inside `[data-notr]` is never translated; inputs are never translated.
+- The Edit Log, once on, cannot be switched off (`setFeatures` throws). Entries are hash-chained: `sealLog()` before saving, `verifyEditLog()` to check.
+
+## Tests (run all before a build)
+
+```
+npm test                                   # 66 unit tests incl. 25-user server load test (~20 s)
+cd renderer && python3 -m http.server 8765 &   # then, from the root:
+for f in e2e e2e-extra e2e-inventory e2e-gst e2e-security; do node test/$f.mjs; done   # 303 keyboard-only checks
+xvfb-run -a node test/electron-smoke.mjs   # 25 checks against the real Electron app
+```
+
+e2e tests import Playwright from `/opt/npm-tools/node_modules/playwright` and use Chrome at `/usr/bin/google-chrome` (adjust on another machine). They clear localStorage and drive the app by keys. Screenshots go to `/tmp/lk-shots`. `test/core.test.js` expects core-only Tally import behaviour, so run it on its own (that is what `npm test` does).
+
+## Build and release
+
+`node build/build-win.mjs` → `dist/LedgerKey-<version>-portable.exe` (~110 MB, unsigned, portable only; NSIS needs Wine). Bump the version in `package.json`, `LK.APP_VERSION` (core.js), `store.js` browser `info()` and the title bar in `index.html`. The exe is over GitHub's 100 MB file limit: never commit it. Attach it to a GitHub Release from the website, or use Git LFS.
+
+## Git and GitHub
+
+Repo: `MeetCoding/ledger-key`, branch `main`. `.gitignore` covers `node_modules/`, `dist/`, `*.7z`. Claude sessions so far could push branches but not tags or releases (HTTP 403); don't work around that, tell the user.
+
+## Graphify (code graph)
+
+The Graphify connector can answer structural questions about this repo (definitions, callers, change impact, tests) once `MeetCoding/ledger-key` is enabled at app.graphify.com → Repositories. Pushes re-index it. Use `graphify_find`, `graphify_callers`, `graphify_impact` before wide refactors (for example, changing a Books method used by the server and the UI), and check the result's `commitSha` against `git rev-parse HEAD`. If the repo is not indexed yet, use grep.
+
+## Adding the next version (checklist)
+
+1. Read the version's section in `docs/PLAN.md` and its tasks in `docs/TASKS.md`.
+2. Engine first, in a new `renderer/<feature>.js` extending `LK.Books.prototype`, with `test/<feature>.test.js`; add it to `npm test`, `index.html` (after its dependencies) and `server/lk-server.js` requires.
+3. Register data-changing methods in `AUDITED`/`MUTATORS`; keep them deterministic.
+4. Screens in `renderer/ui-<feature>.js`; menus via `Menus[...]`, `GoTo.items`; shortcuts in `SHORTCUTS`; Hindi strings in i18n.js.
+5. Keyboard e2e test `test/e2e-<feature>.mjs`; extend `electron-smoke.mjs` for anything touching main.js.
+6. Run every test, build the exe, update README, TASKS.md status table and this file.

@@ -4,12 +4,24 @@
 > IDs are stable so they can be copied into an issue tracker. `→` marks a dependency.
 > Size: **S** ≤ 2 days · **M** 3–5 days · **L** 1–2 weeks · **XL** > 2 weeks (split before starting).
 
-## Status — 6 Dec 2026 (build v0.6.0 preview)
+## Status — 6 Dec 2026 (build v0.7.0 beta)
 
-Three builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0` (inventory) and `0.6.0` (orders and GST). The engine and interface are written in JavaScript on Electron rather than the planned Rust + Tauri + React stack.
+Four builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0` (inventory), `0.6.0` (orders and GST) and `0.7.0` (multi-user, security and audit). The engine and interface are written in JavaScript on Electron rather than the planned Rust + Tauri + React stack; the LAN server is a Node module that runs the same engine.
 
 | | Tasks |
 | --- | --- |
+| Done | 116 |
+| Partly done | 45 |
+| Not started | 95 |
+| Total | 256 |
+
+**v0.7 adds:** server mode (run on one PC or headless, discovery, WebSocket change log, voucher locks, live refresh, up to 25 users); users, roles with allow/deny rules, back-dated limits, period lock with named administrator override; AES-256 company encryption; password policy, lock-out, idle logout and login history; Edit Log with field-level changes, deleted vouchers and hash-chain verification; split company by financial year; group companies; data path change and scheduled backups; Hindi display (Ctrl+K) and Hindi phonetic data entry (Ctrl+W).
+
+**Checks run for v0.7:** 66 engine and server unit tests (20 new, including the 25-user load test), 303 keyboard-only UI checks in Chrome (65 new, including two browsers on one server), 25 checks on the real Electron app (encryption on disk, scheduled backup, run as server, discovery, data path, headless server). The exe has not been run on a Windows machine, and server mode has not been tried on a real office network.
+
+**Biggest gaps:** Gate 2 needs 20 real Tally company exports (T-790/T-791) and a legal parity review (T-792); v0.4 leftovers (bill-wise details, cost centres); job work orders; e-invoice/e-way bill (v0.8).
+
+--- | --- |
 | Done | 100 |
 | Partly done | 42 |
 | Not started | 114 |
@@ -284,38 +296,38 @@ Three builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0
 ## v0.7 — Multi-user, security, audit (Months 8–9) · Gate 2
 
 ### Server mode
-- [ ] **T-701** Run core engine as a service (`crates/server`) — L
-- [ ] **T-702** WebSocket API mirroring the in-process bridge — L → T-701
-- [ ] **T-703** Row-level locks per voucher; conflict messages — M
-- [ ] **T-704** Live refresh of open reports on remote changes — M
-- [ ] **T-705** Server discovery on LAN and connection screen — M
-- [ ] **T-706** Load test: 25 concurrent users — M
+- [x] **T-701** Run core engine as a service (`crates/server`) — L — Node module `server/lk-server.js` runs the same engine as the app (not a Rust crate); runs inside the app (Alt+Y > Server) or headless (`LedgerKey.exe --server`)
+- [x] **T-702** WebSocket API mirroring the in-process bridge — L → T-701 — JSON over WebSocket: every change is an engine method call with a revision number; other users replay it with the same clock and user; out-of-order clients reload from the server
+- [x] **T-703** Row-level locks per voucher; conflict messages — M — a voucher open for alteration is locked; others get "being altered by <user> on <machine>"; the server refuses changes to locked vouchers; locks free on close or disconnect
+- [x] **T-704** Live refresh of open reports on remote changes — M — open reports and menus rebuild when another user changes data, with an "Updated by" note
+- [x] **T-705** Server discovery on LAN and connection screen — M — UDP discovery on port 9051 (Find Servers), Connect by Address, Server Status screen with users and companies
+- [x] **T-706** Load test: 25 concurrent users — M — `test/server.test.js`: 25 clients enter 1,000 vouchers at once; every copy identical to the server, numbering continuous, p95 < 0.5 s per save — on one machine, not yet on a real LAN
 
 ### Security
-- [ ] **T-710** Users, roles, allow/deny per voucher type, report, master, action — L
-- [ ] **T-711** Back-dated entry limits; period lock with admin override — M
-- [ ] **T-712** Company data encryption with password (no-recovery warning) — L
-- [ ] **T-713** Password policy, idle logout, login history — M
+- [x] **T-710** Users, roles, allow/deny per voucher type, report, master, action — L — users and roles (Owner, Accountant, Data Entry, Auditor + custom); allow/deny rules by action (create/alter/delete/display/print/export) on voucher types, masters, reports and special actions; most specific rule wins; enforced by the engine and the server
+- [x] **T-711** Back-dated entry limits; period lock with admin override — M — back-dated limit per role; period lock by an administrator; override by a named administrator with reason, 15 minutes, recorded in the Edit Log
+- [x] **T-712** Company data encryption with password (no-recovery warning) — L — AES-256-GCM, key from the password (PBKDF2-SHA256, 310k iterations); no-recovery warning and confirmation; backups and split companies stay encrypted
+- [x] **T-713** Password policy, idle logout, login history — M — policy: length, letters, digits, symbols, expiry, lock-out after failed attempts, idle logout; first login forces a new password; login history with machine
 
 ### Audit
-- [ ] **T-720** Edit Log capture: user, time, machine, field-level diff for every voucher/master change — L → T-105
-- [ ] **T-721** Edit Log cannot be disabled once on; deleted vouchers stay visible — S
-- [ ] **T-722** Per-voucher Edit Log view and company-wide Edit Log report with filters — M
+- [x] **T-720** Edit Log capture: user, time, machine, field-level diff for every voucher/master change — L → T-105 — every create/alter/cancel/delete of vouchers and masters (and security changes) with user, time, machine and field-level old/new values
+- [x] **T-721** Edit Log cannot be disabled once on; deleted vouchers stay visible — S — F11 switch cannot be turned off; deleted vouchers kept in full; entries are hash-chained, and Verify reports edited, removed or reordered entries (removal of the newest entries needs an outside copy to detect)
+- [x] **T-722** Per-voucher Edit Log view and company-wide Edit Log report with filters — M — Alt+L in voucher alteration; company-wide Edit Log with filters (dates, kind, action, user, text), deleted vouchers (Ctrl+D), drill-down to old/new values
 
 ### Data
-- [ ] **T-730** Split company by financial year with carried-forward balances — L
-- [ ] **T-731** Change data path; scheduled local backups — M
-- [ ] **T-732** Group companies and consolidated statements — L
+- [x] **T-730** Split company by financial year with carried-forward balances — L — split at a financial-year start into two new companies; balances, profit and closing stock (by godown and batch) carried forward; source unchanged — pending orders stay in the first company
+- [x] **T-731** Change data path; scheduled local backups — M — change data path (copy or use existing), reset; scheduled backups (every N hours, keep latest N) run by the app
+- [ ] **T-732** Group companies and consolidated statements — L — **partial:** group company of local companies, consolidated read-only reports; masters merged by name; members with security need a login — not available over the server; no inter-company eliminations
 
 ### Languages
-- [ ] **T-740** i18n framework; Ctrl+K display language, Ctrl+W data-entry language — M
-- [ ] **T-741** Hindi translation — M
+- [x] **T-740** i18n framework; Ctrl+K display language, Ctrl+W data-entry language — M — dictionary translation applied to the screen as it renders (data never translated); Ctrl+K display and Ctrl+W data-entry language; phonetic Hindi transliteration in name and narration fields
+- [ ] **T-741** Hindi translation — M — **partial:** Hindi for 516 of 547 interface strings (menus, forms, reports, keys); messages and errors are still English; needs review by a native speaker
 
 ### Gate 2
 - [ ] **T-790** Import 20 real Tally companies; compare TB, Stock Summary, GSTR-1 to the paisa — L
 - [ ] **T-791** Fix all mismatches from T-790 — L
 - [ ] **T-792** Legal parity review sign-off before external beta — S → T-015
-- [ ] **T-793** Ship v0.7 to beta channel — S
+- [ ] **T-793** Ship v0.7 to beta channel — S — **partial:** `LedgerKey-0.7.0-portable.exe` built; no beta channel or update server yet
 
 ---
 

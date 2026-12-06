@@ -791,7 +791,7 @@
   };
   B.closeOrder = function (id, closed) {
     const o = this.voucher(id); if (!o || !this.orderSide(o)) throw new LedgerError('Order not found');
-    o.orderClosed = closed !== false; o.updatedAt = new Date().toISOString();
+    o.orderClosed = closed !== false; o.updatedAt = this.nowISO();
     this.log(o.orderClosed ? 'Closed' : 'Reopened', 'Order', o.id, this.voucherLabel(o));
   };
 

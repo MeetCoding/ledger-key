@@ -1,16 +1,17 @@
 {
   "name": "ledgerkey",
   "productName": "LedgerKey",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Keyboard-first accounting with Tally-style screens and shortcuts",
   "main": "main.js",
   "author": "LedgerKey",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/core.test.js test/inventory.test.js test/gst.test.js",
+    "test": "node --test test/core.test.js test/inventory.test.js test/gst.test.js test/security.test.js test/i18n.test.js test/server.test.js",
     "e2e": "node test/e2e.mjs",
-    "dist:win": "node build/build-win.mjs"
+    "dist:win": "node build/build-win.mjs",
+    "server": "node server/lk-server.js"
   },
   "build": {
     "appId": "app.ledgerkey.desktop",
@@ -19,6 +20,7 @@
       "main.js",
       "preload.js",
       "renderer/**/*",
+      "server/**/*",
       "package.json"
     ],
     "directories": {
@@ -41,5 +43,8 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "resedit": "^3.1.1"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
   }
 }

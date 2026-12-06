@@ -80,6 +80,7 @@ class FormScreen extends Screen {
       const col = f.col === 'right' ? cols.right : f.col === 'bottom' ? bottom : cols.left;
       if (f.sect) { const se = h('div', { class: 'form-sect', text: f.sect }); col.appendChild(se); this.sects = this.sects || {}; this.sects[f.key] = se; }
       const inp = h('input', { class: 'finput' + (f.type === 'amount' ? ' amt' : '') + (f.cls ? ' ' + f.cls : ''), autocomplete: 'off', spellcheck: 'false',
+        type: f.type === 'password' ? 'password' : 'text', 'data-tl': f.type === 'text' && /^(name|alias|mailingName|address|description|narration|formalName|tradeName)$/.test(f.key),
         readonly: f.type === 'yesno' || f.type === 'drcr' || f.readonly, dataset: { key: f.key } });
       inp.value = this.display(f, this.values[f.key]);
       inp.addEventListener('input', () => { this.values[f.key] = inp.value; this.dirty = true; if (f.type === 'select' && this.lp.open) this.lp.setFilter(inp.value); if (f.onInput) f.onInput(this); });
@@ -157,7 +158,7 @@ class FormScreen extends Screen {
       this.values[f.key] = d; inp.value = LK.fmtDateLong(d); if (f.onChange) f.onChange(this); return true;
     }
     if (f.required && !raw.trim()) { Toast.show(f.label + ' cannot be empty', true); return false; }
-    if (f.type === 'text') this.values[f.key] = raw;
+    if (f.type === 'text' || f.type === 'password') this.values[f.key] = raw;
     return true;
   }
   next() {
