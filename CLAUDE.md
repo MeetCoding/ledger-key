@@ -1,12 +1,13 @@
 # CLAUDE.md — LedgerKey
 
-Keyboard-first accounting app that copies TallyPrime's screens and shortcuts. Electron desktop app, plain JavaScript, no build step for the UI. Current build: **0.8.0 beta** (PLAN.md v0.1–v0.8). The roadmap is `docs/PLAN.md`; task status (256 tasks, done / partial / not started) is `docs/TASKS.md`. Update TASKS.md whenever a task changes state.
+Keyboard-first accounting app that copies TallyPrime's screens and shortcuts. Electron desktop app, plain JavaScript, no build step for the UI. Current build: **1.0.0** (PLAN.md v0.1–v1.0; business items such as licensing, signing, pilots and legal review are open). The roadmap is `docs/PLAN.md`; task status (256 tasks, done / partial / not started) is `docs/TASKS.md`. Update TASKS.md whenever a task changes state.
 
 ## Map
 
 ```
-main.js            Electron main: window, company files (.lkc) in the data path, dialogs, PDF, scheduled backups,
-                   data path, run-as-server, discovery, headless mode (--server)
+main.js            Electron main: window, company files (.lkc) in the data path (crash-safe: fsync + .bak, recovery on open),
+                   dialogs, PDF, scheduled backups, data path, run-as-server, discovery, headless mode (--server),
+                   SMTP e-mail via nodemailer (password in safeStorage), share links (wa.me/mailto), update check, opt-in error log
 preload.js         window.lkHost bridge (every IPC call the renderer may make)
 server/lk-server.js  LAN server: same engine, WebSocket change log, voucher locks, UDP discovery (9051), CLI
 renderer/          everything the user sees; classic <script>s sharing one global scope, ORDER MATTERS (index.html):
@@ -16,18 +17,29 @@ renderer/          everything the user sees; classic <script>s sharing one globa
   gst-online.js    extends Books.prototype: e-invoice (INV-01) and e-way bill JSON/rules, IRN/EWB records and voucher guards,
                    GstGateway (call log, offline queue, retries), TestPortal (practice IRP/EWB/GST portal), filings, due dates,
                    notifications, GSTR-2B reconciliation + IMS, MSME payables, GSTR-9. RULES at the top: dated, researched rules
+  tds.js           extends Books.prototype: TDS/TCS natures (1961 sections + 2025 payment codes, switch 1-Apr-2026), ledger fields,
+                   tdsCompute/tdsSnapshot (thresholds, catch-up, no-PAN, LDC), tdsAutoFill, challans, payable, quarterly statement CSV
+  banking.js       extends Books.prototype: bank dates, statement parsing (CSV, MT940), import, auto-match, BRS, cheque register,
+                   PDC, deposit slip, payment advice, bulk payment CSV, cheque data (CTS-2010), UPI links
+  share.js         extends Books.prototype: invoice template settings (printConfig), FIFO ageing (ageingOf), reminders, share log,
+                   dashboard figures, smartFind, POS sales (posSale)
+  migration.js     parseTallyReport (Tally Trial Balance / Stock Summary XML or CSV), migrationCompareTb/Stock
   security.js      extends Books.prototype: users/roles/rules, period lock, passwords, encryption, Edit Log
                    (wraps every data-changing method), split company, consolidation (group companies)
   remote.js        RemoteClient: server-mode client (also used by Node tests)
   i18n.js          Hindi dictionary, DOM translation observer, phonetic transliteration (Ctrl+K / Ctrl+W)
+  i18n-regional.js 8 regional languages for the main screens (KEYS array + one array per language, same order)
   store.js         Store: desktop bridge or browser localStorage fallback (used by browser tests)
   ui-base.js       h() DOM helper, keys, Toast, Dialog, pick(), Calc, TopMenu, App (stack of screens), global keys
   ui-forms.js      MenuScreen, FormScreen, GridScreen
   ui-reports.js    ReportScreen + Reports.* + shortcut list (SHORTCUTS)
   ui-voucher.js    VoucherScreen
   ui-screens.js    Start/Gateway, masters forms, menus (Menus['Alt+K'] …), Go To, Actions, boot()
-  ui-inventory.js, ui-gst.js, ui-security.js, ui-gst-online.js   feature screens; ui-security.js and ui-gst-online.js also extend
-                   menus, Go To, Actions, VoucherScreen (Alt+L, Alt+I, Alt+W) and InvoicePrintScreen (IRN + QR)
+  ui-inventory.js, ui-gst.js, ui-security.js, ui-gst-online.js, ui-tds.js, ui-banking.js, ui-share.js, ui-v1.js
+                   feature screens; they extend menus, Go To, Actions, GLOBAL_KEYS, VoucherScreen (Alt+L, Alt+I, Alt+W, Alt+T,
+                   Alt+B, Ctrl+T, Ctrl+F), InvoicePrintScreen (IRN + QR, UPI QR, template v2) and ReportScreen (Space/Ctrl+F in ui-v1).
+                   ui-v1.js: Keymap (translate() runs first in the keydown handler), Prefs (dark mode), ScreenHelp (Ctrl+F1),
+                   Migration Check, A11y, Updates
   vendor/qrcode.js qrcode-generator 1.4.4 (MIT, Kazuhiko Arase) for the e-invoice QR code
 test/              node --test unit tests; Playwright e2e (*.mjs); electron-smoke.mjs
 build/build-win.mjs  Windows portable exe (electron-builder dir → resedit icon/version → portable)
@@ -48,22 +60,28 @@ Engine files (`core`, `inventory`, `gst`, `gst-online`, `security`, `remote`, `i
 - New interface text: add the Hindi string to `HI` in i18n.js. Text inside `[data-notr]` is never translated; inputs are never translated.
 - GST rules change by notification. Put limits and dates in a dated `RULES` object (gst.js, gst-online.js), not inline, and search for the current rule before changing one. Online actions go through `GstGateway` so every call is logged and network failures are queued; providers implement `call(kind, payload, ctx)`. A real GSP adapter would be a new provider; until one exists, say plainly that the test portal is not legally valid.
 - A voucher with an active IRN or e-way bill only accepts narration changes, and cannot be deleted or cancelled until the IRN / e-way bill is cancelled (`gst-online.js` guards).
+- Anything that walks every voucher per party/ledger must do it in one pass (see `ageingOf`, `dashboard`): `perf.mjs` catches O(parties × vouchers) code.
+- TDS/TCS: snapshots (`v.tds`) are stored at save and refreshed for the party's later vouchers (yearly limits); rules live in `RULES`/`NATURES` in tds.js.
+- `pos` on a voucher is the GST place of supply; POS payments are `posPay`.
+- Main-process file writes go through `writeAtomic(file, text, { backup: true })`; reads of company files through `readCompany()`.
 - The Edit Log, once on, cannot be switched off (`setFeatures` throws). Entries are hash-chained: `sealLog()` before saving, `verifyEditLog()` to check.
 
 ## Tests (run all before a build)
 
 ```
-npm test                                   # 82 unit tests incl. 25-user server load test (~25 s)
+npm test                                   # 101 unit tests incl. 25-user server load test (~25 s)
 cd renderer && python3 -m http.server 8765 &   # then, from the root:
-for f in e2e e2e-extra e2e-inventory e2e-gst e2e-security e2e-gst-online; do node test/$f.mjs; done   # 349 keyboard-only checks
-xvfb-run -a node test/electron-smoke.mjs   # 27 checks against the real Electron app
+for f in e2e e2e-extra e2e-inventory e2e-gst e2e-security e2e-gst-online e2e-tds e2e-banking e2e-share e2e-v1; do node test/$f.mjs; done   # 475 keyboard-only checks
+xvfb-run -a node test/electron-smoke.mjs   # 35 checks against the real Electron app (incl. power-cut recovery, mail settings)
+node test/perf.mjs 100000                  # timings at 1 lakh vouchers (exit 1 if a target is missed); 1000000 needs --max-old-space-size=12000
+node test/shortcut-coverage.mjs            # writes docs/SHORTCUT-COVERAGE.md from PLAN.md's "Shortcuts delivered" lists
 ```
 
 e2e tests import Playwright from `/opt/npm-tools/node_modules/playwright` and use Chrome at `/usr/bin/google-chrome` (adjust on another machine). They clear localStorage and drive the app by keys. Screenshots go to `/tmp/lk-shots`. `test/core.test.js` expects core-only Tally import behaviour, so run it on its own (that is what `npm test` does).
 
 ## Build and release
 
-`node build/build-win.mjs` → `dist/LedgerKey-<version>-portable.exe` (~110 MB, unsigned, portable only; NSIS needs Wine). Bump the version in `package.json`, `LK.APP_VERSION` (core.js), `store.js` browser `info()` and the title bar in `index.html`. The exe is over GitHub's 100 MB file limit: never commit it. Attach it to a GitHub Release from the website, or use Git LFS.
+`node build/build-win.mjs` → `dist/LedgerKey-<version>-portable.exe` (~110 MB, unsigned, portable only; NSIS needs Wine). Runtime dependencies: `ws`, `nodemailer` (main process only). Bump the version in `package.json`, `LK.APP_VERSION` (core.js), `store.js` browser `info()` and the title bar in `index.html`. The exe is over GitHub's 100 MB file limit: never commit it. Attach it to a GitHub Release from the website, or use Git LFS.
 
 ## Git and GitHub
 

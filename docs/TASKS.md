@@ -4,50 +4,24 @@
 > IDs are stable so they can be copied into an issue tracker. `→` marks a dependency.
 > Size: **S** ≤ 2 days · **M** 3–5 days · **L** 1–2 weeks · **XL** > 2 weeks (split before starting).
 
-## Status — 6 Dec 2026 (build v0.8.0 beta)
+## Status — 6 Dec 2026 (build v1.0.0)
 
-Five builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0` (inventory), `0.6.0` (orders and GST), `0.7.0` (multi-user, security and audit) and `0.8.0` (online GST compliance). The engine and interface are written in JavaScript on Electron rather than the planned Rust + Tauri + React stack; the LAN server is a Node module that runs the same engine.
+Builds: `LedgerKey-0.4.0` … `0.8.0` portable exes and now `LedgerKey-1.0.0-portable.exe` (v0.9 TDS/TCS, banking, sharing, POS, dashboard, SmartFind; v1.0 hardening and experience). The engine and interface are written in JavaScript on Electron rather than the planned Rust + Tauri + React stack; the LAN server is a Node module that runs the same engine.
 
 | | Tasks |
 | --- | --- |
-| Done | 122 |
-| Partly done | 51 |
-| Not started | 83 |
+| Done | 140 |
+| Partly done | 66 |
+| Not started | 50 |
 | Total | 256 |
 
-**v0.8 adds:** e-invoices (INV-01 schema 1.1 and 1.2 with RCMDOM/RCMIMP, IRP checks, IRN/QR, 24-hour cancel, bulk, 30-day limit, QR on printed invoices); e-way bills (transport details, validity by distance, Part-B, extension, cancel, Kerala gold and state limits); a compliance gateway with call log and offline retry queue; GSTR-1/3B upload, filing and ARN status; GSTR-2B import, reconciliation and IMS actions; GSTR-9 tables; MSME supplier details with the 15/45-day payables report; notifications (Ctrl+Alt+N) and Alt+V to the GST portal.
+**v0.9 adds:** TDS/TCS under the Income-tax Act 1961 and 2025 (natures, thresholds, Alt+T autofill, challans, payable and interest, quarterly statement CSV); banking (CSV/MT940 statement import, auto-match BRS, instruments with Alt+B, cheque register and printing, PDC, deposit slip, payment advice, bulk NEFT/RTGS file, UPI QR); e-mail (SMTP) and WhatsApp sharing, payment reminders, invoice template settings, POS with thermal receipts, dashboard, SmartFind (Alt+F).
 
-**Not live yet:** no GST Suvidha Provider is connected (T-801), so nothing is sent to the real IRP, e-way bill system or GST portal. Two ways work today: the **test portal** (practice; its IRNs are not legally valid) and **files** (export JSON, upload it on the portal, import the portal's response).
+**v1.0 adds:** performance pass (1 lakh vouchers well inside targets), crash-safe saving with recovery, Tally migration check (Trial Balance and Stock Summary side by side), eight regional display languages (main screens), dark mode and high contrast, rebindable keymap and cheat sheet, per-screen help, report line selection and filter, update check, opt-in error log, shortcut coverage report.
 
-**Checks run for v0.8:** 82 engine and server unit tests (16 new, incl. e-invoice replication across the LAN server), 349 keyboard-only UI checks in Chrome (46 new), 27 checks on the real Electron app. Rules researched on 6 Dec 2026 (sources in the v0.8 notes of README.md).
+**Checks run for 1.0.0:** 101 engine and server unit tests, 475 keyboard-only UI checks in Chrome (10 suites), 35 checks on the real Electron app, performance at 1 lakh and 10 lakh vouchers, shortcut coverage.
 
-**Biggest gaps:** GSP partner (T-801) and pilots (T-890); Gate 2 (T-790–T-792); GSTR-9 tables 9–16; bill-wise details, cost centres; job work orders.
-
---- | --- |
-| Done | 116 |
-| Partly done | 45 |
-| Not started | 95 |
-| Total | 256 |
-
-**v0.7 adds:** server mode (run on one PC or headless, discovery, WebSocket change log, voucher locks, live refresh, up to 25 users); users, roles with allow/deny rules, back-dated limits, period lock with named administrator override; AES-256 company encryption; password policy, lock-out, idle logout and login history; Edit Log with field-level changes, deleted vouchers and hash-chain verification; split company by financial year; group companies; data path change and scheduled backups; Hindi display (Ctrl+K) and Hindi phonetic data entry (Ctrl+W).
-
-**Checks run for v0.7:** 66 engine and server unit tests (20 new, including the 25-user load test), 303 keyboard-only UI checks in Chrome (65 new, including two browsers on one server), 25 checks on the real Electron app (encryption on disk, scheduled backup, run as server, discovery, data path, headless server). The exe has not been run on a Windows machine, and server mode has not been tried on a real office network.
-
-**Biggest gaps:** Gate 2 needs 20 real Tally company exports (T-790/T-791) and a legal parity review (T-792); v0.4 leftovers (bill-wise details, cost centres); job work orders; e-invoice/e-way bill (v0.8).
-
---- | --- |
-| Done | 100 |
-| Partly done | 42 |
-| Not started | 114 |
-| Total | 256 |
-
-**v0.6 adds:** Sales and Purchase Orders (Ctrl+F8/Ctrl+F9) with pending tracking, Order No(s). on invoices and notes, order books and orders outstanding; GST details with GSTIN check digit, tax ledgers created automatically, GST Classifications, dated item rates, ledger rates, UQC; place of supply, ship-to, reverse charge, exports/SEZ with or without LUT; automatic CGST/SGST/IGST/cess lines and Ctrl+O Tax Analysis; uncertain transactions; GSTR-1 (Return and Nature views, HSN, documents) and GSTR-3B with JSON export; tax invoice printing with logo, copies, amount in words and PDF.
-
-**Checks run for v0.6:** 46 engine unit tests, 238 keyboard-only UI checks in Chrome (57 new GST/order checks), 13 checks on the real Electron app (GST JSON and invoice PDF written to disk). GSTR-1 for 5,000 invoices builds in 22 ms. The JSON has not yet been loaded into the GST offline tool, and the exe has not been run on a Windows machine.
-
-**Biggest gaps:** v0.4 leftovers (bill-wise details, cost centres, report filters, Cash/Funds Flow), job work orders, GST advances and amendments, e-invoice/e-way bill (v0.8), and real-user gates.
-
----
+**Not done (business and external):** GSP partner (T-801) and pilots (T-890, T-990), Gate 2 (T-790–T-792), 50-company migration test (T-1011), security review (T-1005), licensing (T-1033), website (T-1034), support (T-1035), code signing (T-1030), legal sign-off (T-1092). Product gaps: payroll, bill-wise details, cost centres, multi-currency, job work, Alt+4/Ctrl+4, Ctrl+B, Alt+N, Shift+Enter.
 
 ## 0. Project setup (Month 1, week 1–2)
 
@@ -144,7 +118,7 @@ Five builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0`
 - [x] **T-216** Chart of Accounts tree with counts; Ctrl+G to switch master type — M
 - [x] **T-217** Gateway > Create / Alter menus — S
 - [x] **T-218** Alt+C create-on-the-fly from any master field; Ctrl+Enter alter from field — M
-- [ ] **T-219** Ctrl+I "more details" pattern — S
+- [x] **T-219** Ctrl+I "more details" pattern — S — Ctrl+I lists the screen's extra details
 
 ### Go To
 - [x] **T-220** Screen registry (every report, master, voucher screen with keywords) — M
@@ -180,7 +154,7 @@ Five builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0`
 - [ ] **T-325** Bill-wise, cost-centre, bank allocation sub-forms — L → T-324
 - [ ] **T-326** Party details sub-form — S → T-324
 - [x] **T-327** F4–F9, Alt+F5, Alt+F6, F10 voucher openers — S
-- [ ] **T-328** Ctrl+T, Ctrl+L, Alt+D, Alt+X, Ctrl+D — S — **partial:** Ctrl+L, Alt+D, Alt+X, Ctrl+D done; Ctrl+T (post-dated) not yet
+- [x] **T-328** Ctrl+T, Ctrl+L, Alt+D, Alt+X, Ctrl+D — S — Ctrl+T marks post-dated
 - [x] **T-329** Alt+2 duplicate, Alt+I insert, Alt+A add; PgUp/PgDn previous/next voucher — M
 - [x] **T-330** Alt+C calculator from amount field; Ctrl+C/V, Ctrl+Alt+C/V field copy-paste — S
 - [x] **T-331** Warning prompts non-blocking, per voucher type config — S
@@ -199,7 +173,7 @@ Five builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0`
 - [ ] **T-402** Streaming rows: first screen < 300 ms, rest progressive — M
 - [x] **T-403** Report framework: definition, columns, drill-down target per row — L
 - [ ] **T-404** Toolkit: detailed/condensed, basis of values, change view, exceptions — L — **partial:** detailed/condensed only; Ctrl+B, Ctrl+H, Ctrl+J not yet
-- [ ] **T-405** Filter by conditions (Ctrl+F) with recalculation (F7) — L
+- [ ] **T-405** Filter by conditions (Ctrl+F) with recalculation (F7) — L — **partial:** Ctrl+F filters report lines by text; no condition builder or F7 recalculation
 - [ ] **T-406** Columns: add, alter, delete, auto-repeat (by month/quarter/company/cost centre) — L
 - [ ] **T-407** Saved views per user — M
 - [ ] **T-408** Line hide/unhide, selection, multi-select, invert, expand/collapse — M — **partial:** hide/unhide lines done; multi-select not yet
@@ -292,7 +266,7 @@ Five builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0`
 - [ ] **T-613** Tax engine: CGST/SGST vs IGST, cess, slab rates, reverse charge, ITC eligibility/reversal, tobacco cess — XL → split — **partial:** done except ITC reversal rules 42/43 and special tobacco cess
 - [x] **T-614** Auto tax ledgers by item rate in invoices — M — tax lines added and kept in step; Ctrl+O Tax Analysis; mismatch → uncertain
 - [ ] **T-615** Bill-to/ship-to with consignee GSTIN; export with/without LUT; advance receipts; amendments — L — **partial:** ship-to and LUT exports done; no advances or amendments
-- [ ] **T-616** Alt+J statutory adjustments; Ctrl+F autofill in stat vouchers — M
+- [ ] **T-616** Alt+J statutory adjustments; Ctrl+F autofill in stat vouchers — M — **partial:** Ctrl+F autofills TDS/TCS in vouchers; Alt+J statutory adjustments not yet
 - [x] **T-617** GSTR-1: Nature View and Return View (F5), HSN summary with B2B/B2C breakup — L
 - [x] **T-618** GSTR-3B — L — tables 3.1, 3.2, 4, 5 and 6.1 with Rule 88A set-off
 - [ ] **T-619** GST JSON export for portal upload; validate against GST offline tool — M — **partial:** GSTR-1 and GSTR-3B JSON in the offline-tool layout; not yet validated in the offline tool
@@ -368,69 +342,69 @@ Five builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0`
 ## v0.9 — TDS/TCS, banking, sharing (Months 11–12) · Gate 3
 
 ### TDS/TCS
-- [ ] **T-901** Nature-of-payment master, deductee/collectee types, sections, thresholds — M
-- [ ] **T-902** Auto-deduction in purchase, journal, payment; TCS on sales — L
-- [ ] **T-903** Challans and challan reconciliation — M
-- [ ] **T-904** Forms 24Q, 26Q, 27Q, 27EQ in FVU-ready format — L
+- [x] **T-901** Nature-of-payment master, deductee/collectee types, sections, thresholds — M — 33 natures of payment/goods with 1961 and 2025 Act sections and payment codes, own natures, deductee types from PAN
+- [x] **T-902** Auto-deduction in purchase, journal, payment; TCS on sales — L — Alt+T (or Ctrl+F) in journal, purchase, payment and sales; thresholds, catch-up, no-PAN rates, lower-deduction certificates
+- [x] **T-903** Challans and challan reconciliation — M — challans on payment vouchers (BSR, serial, date); month-wise payable with oldest-first allocation, due dates and interest estimates
+- [ ] **T-904** Forms 24Q, 26Q, 27Q, 27EQ in FVU-ready format — L — **partial:** quarterly statement data and CSV for the RPU (Form 140/143/144 from 1-Apr-2026, 26Q/27EQ/27Q before); FVU file not generated; salary (24Q/138) needs payroll
 
 ### Banking
-- [ ] **T-910** Statement import: Excel, CSV, PDF, MT940 — L
-- [ ] **T-911** Bank reconciliation screen with auto-match and manual match — L
-- [ ] **T-912** Cheque printing with bank layouts; cheque register; PDC summary — L
-- [ ] **T-913** Deposit slips, payment advice, e-payment file export — M
-- [ ] **T-914** Payment request with UPI QR on invoices — M
-- [ ] **T-915** Gateway > Banking menu — S
+- [ ] **T-910** Statement import: Excel, CSV, PDF, MT940 — L — **partial:** CSV (any bank export) and MT940; Excel must be saved as CSV; PDF not read
+- [x] **T-911** Bank reconciliation screen with auto-match and manual match — L — auto match by amount, date window, cheque no. and name; manual match; create voucher from a statement line
+- [ ] **T-912** Cheque printing with bank layouts; cheque register; PDC summary — L — **partial:** cheque register, PDC summary, cheque printing in the CTS-2010 layout; no per-bank layout designer
+- [x] **T-913** Deposit slips, payment advice, e-payment file export — M — deposit slip, payment advice, generic bulk NEFT/RTGS CSV
+- [x] **T-914** Payment request with UPI QR on invoices — M — UPI ID in Banking Settings; QR on sales invoices and POS receipts; UPI link in WhatsApp texts
+- [x] **T-915** Gateway > Banking menu — S
 
 ### Sharing and printing
-- [ ] **T-920** Email with OAuth (Gmail, Microsoft); Ctrl+M — L
-- [ ] **T-921** WhatsApp share (Ctrl+Alt+W); Share menu (Alt+M) — M
-- [ ] **T-922** Bulk payment reminders to overdue debtors — M
-- [ ] **T-923** Invoice template designer v2: multiple logos, signatures, watermarks, images, custom fields — XL → split
-- [ ] **T-924** POS mode and thermal print layouts — L
+- [ ] **T-920** Email with OAuth (Gmail, Microsoft); Ctrl+M — L — **partial:** SMTP e-mail with PDF attachment (Ctrl+M), password in the OS key store; Gmail/Microsoft OAuth needs an app registration
+- [x] **T-921** WhatsApp share (Ctrl+Alt+W); Share menu (Alt+M) — M — Ctrl+Alt+W wa.me links (text and UPI link; no attachments); Alt+M Share menu
+- [x] **T-922** Bulk payment reminders to overdue debtors — M — overdue debtors by FIFO ageing; bulk e-mail, WhatsApp per party; last reminder shown
+- [ ] **T-923** Invoice template designer v2: multiple logos, signatures, watermarks, images, custom fields — XL → split — **partial:** template settings: up to 3 extra logos, signature image, watermark text/image, 4 custom fields, header, terms, footer, bank details; no drag-and-drop designer
+- [x] **T-924** POS mode and thermal print layouts — L — POS billing with barcode (alias) scan, split payment, change, round off, 80/58 mm thermal receipt
 
 ### Productivity
-- [ ] **T-930** Dashboard with drill-down tiles — L
-- [ ] **T-931** SmartFind (Alt+F): fuzzy search across loaded companies — L
+- [x] **T-930** Dashboard with drill-down tiles — L
+- [ ] **T-931** SmartFind (Alt+F): fuzzy search across loaded companies — L — **partial:** Alt+F fuzzy search across masters, vouchers (number, ref, amount, cheque, narration) and reports of the current company; not across several loaded companies
 
 ### Gate 3
 - [ ] **T-990** Pilots file e-Invoice, e-Way Bill, GSTR-1/3B from the app for 2 consecutive months — L
-- [ ] **T-991** Tag v0.9 — S
+- [ ] **T-991** Tag v0.9 — S — **partial:** built as part of 1.0.0; tags cannot be pushed from these sessions (HTTP 403)
 
 ---
 
 ## v1.0 — Public launch (Month 12)
 
 ### Hardening
-- [ ] **T-1001** Bug bash across all modules; zero P0/P1 open — L
-- [ ] **T-1002** Performance pass: all NFR targets green in CI at 1 lakh and 10 lakh vouchers — L
-- [ ] **T-1003** Install < 80 MB, RAM < 300 MB at 1 lakh vouchers — M
-- [ ] **T-1004** Crash-safety: power-loss tests on company file; auto-recovery — M
+- [ ] **T-1001** Bug bash across all modules; zero P0/P1 open — L — **partial:** all automated suites green (101 unit, 475 keyboard UI, 35 Electron checks); no external bug bash yet
+- [ ] **T-1002** Performance pass: all NFR targets green in CI at 1 lakh and 10 lakh vouchers — L — **partial:** test/perf.mjs: all targets met at 1 lakh vouchers; at 10 lakh opening takes 4 s and the dashboard 2.1 s; not wired into CI
+- [ ] **T-1003** Install < 80 MB, RAM < 300 MB at 1 lakh vouchers — M — **partial:** install about 110 MB (Electron); heap 207 MB at 1 lakh vouchers in Node
+- [x] **T-1004** Crash-safety: power-loss tests on company file; auto-recovery — M — fsync + .bak on every save; damaged file restored from .bak on open (Electron smoke test simulates a power cut); queued saves coalesce
 - [ ] **T-1005** Security review and penetration test (local file, server mode, gateway) — L
 
 ### Migration
-- [ ] **T-1010** One-click Tally migration wizard with side-by-side TB and Stock Summary check — L → T-444, T-540
+- [x] **T-1010** One-click Tally migration wizard with side-by-side TB and Stock Summary check — L → T-444, T-540 — Migration Check: import Tally XML, load Tally Trial Balance and Stock Summary exports (XML or CSV), side-by-side comparison with differences
 - [ ] **T-1011** Migration tested on 50+ real company files — L
 
 ### Experience
-- [ ] **T-1020** 8 regional display languages + Indian number grouping — L
-- [ ] **T-1021** Accessibility pass: screen-reader labels, focus order, contrast — M
-- [ ] **T-1022** Dark mode, zoom (Ctrl + / Ctrl -) — M — **partial:** zoom done; dark mode not yet
-- [ ] **T-1023** Rebindable keymap UI with reset to parity default; printable cheat sheet — M — **partial:** shortcut list screen; not rebindable yet
-- [ ] **T-1024** Per-screen help (Ctrl+F1), shortcut reference, migration guide — L — **partial:** keyboard shortcut reference only
+- [ ] **T-1020** 8 regional display languages + Indian number grouping — L — **partial:** Gujarati, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi for the main screens (88 strings each); Indian number grouping done; translations need native review
+- [ ] **T-1021** Accessibility pass: screen-reader labels, focus order, contrast — M — **partial:** ARIA roles and labels, live toast, visible focus, high contrast and thick focus options; no screen-reader audit yet
+- [x] **T-1022** Dark mode, zoom (Ctrl + / Ctrl -) — M — Ctrl+Alt+D dark mode; zoom
+- [x] **T-1023** Rebindable keymap UI with reset to parity default; printable cheat sheet — M — F1 > Keymap: rebind with swap, reset to parity default; printable cheat sheet with your keys
+- [x] **T-1024** Per-screen help (Ctrl+F1), shortcut reference, migration guide — L — Ctrl+F1 per-screen help with the screen's keys; shortcut reference; migration guide (F1 > G)
 
 ### Distribution and business
 - [ ] **T-1030** Signed installers for Windows, macOS (notarised), Linux (deb, rpm, AppImage) — M — **partial:** Windows portable exe only, unsigned
-- [ ] **T-1031** Auto-update with rollback — M
-- [ ] **T-1032** Opt-in crash reporting and anonymous usage metrics — M
+- [ ] **T-1031** Auto-update with rollback — M — **partial:** F1 > Check for Updates (GitHub releases) opens the download page; no automatic install or rollback
+- [ ] **T-1032** Opt-in crash reporting and anonymous usage metrics — M — **partial:** opt-in error log kept on the computer (F1 > Error Log); no crash upload or usage metrics
 - [ ] **T-1033** Licensing and activation (decision on pricing model required) — L
 - [ ] **T-1034** Website, download page, pricing page (legal-reviewed comparative claims) — M
 - [ ] **T-1035** Support desk, compliance-rules update process, status page — M
 
 ### Launch checklist
-- [ ] **T-1090** Re-run Gates 1–3 on the release build — M
-- [ ] **T-1091** Shortcut coverage report: 100% core, ≥ 90% overall — S
+- [ ] **T-1090** Re-run Gates 1–3 on the release build — M — **partial:** automated gates re-run on the 1.0.0 build; pilot gates not
+- [ ] **T-1091** Shortcut coverage report: 100% core, ≥ 90% overall — S — **partial:** docs/SHORTCUT-COVERAGE.md: 93% of core and 94% of all listed keys implemented (target 100% / 90%); 70% pressed in e2e tests
 - [ ] **T-1092** Final legal sign-off — S
-- [ ] **T-1093** Tag and publish v1.0 to stable channel — S
+- [ ] **T-1093** Tag and publish v1.0 to stable channel — S — **partial:** LedgerKey-1.0.0-portable.exe built; tagging/publishing a release is blocked from these sessions (HTTP 403)
 
 ---
 
