@@ -55,13 +55,22 @@
     async zoom(d) { const z = Math.min(2, Math.max(0.6, (parseFloat(document.body.style.zoom) || 1) + d)); document.body.style.zoom = d === 0 ? 1 : z; return z; },
     async openPath() { return ''; },
     async openUrl(u) { window.__openedUrl = u; try { window.open(u, '_blank', 'noopener'); } catch (e) { /* ignore */ } return true; },
+    async openShare(u) { window.__openedShare = u; return true; },
+    async mailGet() { const m = JSON.parse(localStorage.getItem('lk.mail') || '{}'); return { host: m.host || '', port: m.port || 587, secure: !!m.secure, user: m.user || '', from: m.from || '', hasPassword: !!m.pass, osEncrypted: false }; },
+    async mailSet(cfg) { if (!String(cfg.host || '').trim()) throw new Error('Enter the SMTP server (e.g. smtp.gmail.com)'); const m = JSON.parse(localStorage.getItem('lk.mail') || '{}'); localStorage.setItem('lk.mail', JSON.stringify(Object.assign({}, cfg, { pass: cfg.pass ? 'set' : m.pass }))); return { ok: true, osEncrypted: false }; },
+    async mailTest() { if (!JSON.parse(localStorage.getItem('lk.mail') || '{}').host) throw new Error('Set up e-mail first (Alt+M > E-mail Settings)'); return true; },
+    async mailSend(msg) { if (!JSON.parse(localStorage.getItem('lk.mail') || '{}').host) throw new Error('Set up e-mail first (Alt+M > E-mail Settings)'); (window.__sentMail = window.__sentMail || []).push(msg); return { messageId: '<test-' + window.__sentMail.length + '@ledgerkey>', accepted: [msg.to] }; },
+    async checkUpdate() { return window.__updateInfo || { current: '1.0.0', latest: null, newer: false, note: 'Browser build: no update check' }; },
+    async logError(x) { (window.__errorLog = window.__errorLog || []).push(x); return true; },
+    async errorLog(act) { if (act === 'clear') window.__errorLog = []; return (window.__errorLog || []).map(x => x.kind + '  ' + x.message).join('\n'); },
     async info() { return { version: '0.8.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
   };
 
   function desktopStore() {
     const s = { kind: 'desktop' };
     ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'openImage', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info',
-      'chooseDataDir', 'resetDataDir', 'backupGet', 'backupSet', 'backupChooseFolder', 'backupRunNow', 'serverStart', 'serverStop', 'serverStatus', 'serverDiscover', 'openUrl']
+      'chooseDataDir', 'resetDataDir', 'backupGet', 'backupSet', 'backupChooseFolder', 'backupRunNow', 'serverStart', 'serverStop', 'serverStatus', 'serverDiscover', 'openUrl',
+      'openShare', 'mailGet', 'mailSet', 'mailTest', 'mailSend', 'checkUpdate', 'logError', 'errorLog']
       .forEach(k => { s[k] = (...a) => host[k](...a); });
     return s;
   }

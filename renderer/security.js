@@ -462,11 +462,11 @@
     setGstOnline: ['alter', 'Company'], recordFiling: ['alter', 'Company'], import2B: ['alter', 'Company'], setImsAction: ['alter', 'Company'],
     recordEInvoice: ['alter', 'Voucher', 0], recordEwayBill: ['alter', 'Voucher', 0], setTransport: ['alter', 'Voucher', 0],
     // v0.9 TDS/TCS
-    setTds: ['alter', 'Company'], saveTdsNature: ['alter', 'Company'], deleteTdsNature: ['alter', 'Company'], setBankSettings: ['alter', 'Company']
+    setTds: ['alter', 'Company'], saveTdsNature: ['alter', 'Company'], deleteTdsNature: ['alter', 'Company'], setBankSettings: ['alter', 'Company'], setPrintConfig: ['alter', 'Company']
   };
   /** Methods that change data. Server mode forwards exactly these to the server. */
   const MUTATORS = Object.keys(AUDITED).concat(['enableSecurity', 'disableSecurity', 'saveUser', 'deleteUser', 'saveRole', 'deleteRole', 'setPolicy',
-    'setPeriodLock', 'changePassword', 'refreshGst', 'ensureGstLedgers', 'repair', 'renumber', 'recordLogin', 'logGstCall', 'queueGstJob', 'updateGstJob', 'refreshTds', 'ensureTdsLedger', 'setBankDate', 'importBankStatement', 'deleteBankStatement', 'applyBankMatches', 'unmatchBankLine']);
+    'setPeriodLock', 'changePassword', 'refreshGst', 'ensureGstLedgers', 'repair', 'renumber', 'recordLogin', 'logGstCall', 'queueGstJob', 'updateGstJob', 'refreshTds', 'ensureTdsLedger', 'setBankDate', 'importBankStatement', 'deleteBankStatement', 'applyBankMatches', 'unmatchBankLine', 'recordShare', 'ensurePosType', 'posSale']);
 
   function voucherTargets(b, typeId) { const t = b.vtype(typeId); return t ? [t.name, t.base] : []; }
   function checkVoucher(b, act, id, v) {

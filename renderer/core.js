@@ -388,7 +388,7 @@
     }
     cleanLedgerFields(f) {
       const out = {};
-      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo', 'priceLevel', 'email', 'msmeType', 'udyam', 'msmeActivity', 'msmeCreditDays', 'phone', 'mobile', 'whatsapp', 'upi', 'deducteeType', 'beneficiaryName', 'chequeLayout']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
+      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo', 'priceLevel', 'email', 'msmeType', 'udyam', 'msmeActivity', 'msmeCreditDays', 'phone', 'mobile', 'whatsapp', 'upi', 'deducteeType', 'beneficiaryName', 'chequeLayout', 'creditDays']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
       return out;
     }
     createLedger(f) {
@@ -496,7 +496,8 @@
         amount: x.amount || 0, dir: x.dir, mfg: x.mfg || '', expiry: x.expiry || '' }));
       const out = { items, partyId: v.partyId || null, allocLedgerId: v.allocLedgerId || null, trackRef: v.trackRef || '', priceLevel: v.priceLevel || '',
         orderIds: (v.orderIds || []).slice(), dueDate: v.dueDate || '', pos: v.pos || '', shipToId: v.shipToId || null, rcm: !!v.rcm,
-        instrument: cleanInstrument(v.instrument), challan: cleanChallan(v.challan) };
+        instrument: cleanInstrument(v.instrument), challan: cleanChallan(v.challan),
+        posPay: v.posPay && Array.isArray(v.posPay.payments) ? { payments: v.posPay.payments.map(p => ({ ledgerId: p.ledgerId, amount: Math.round(p.amount) || 0 })), tendered: Math.max(0, Math.round(v.posPay.tendered || 0)) } : null };
       out.gst = this.gstSnapshot ? this.gstSnapshot(Object.assign({}, v, out)) : null;
       if (this.tdsSnapshot) out.tds = this.tdsSnapshot(Object.assign({}, v, out));
       return out;

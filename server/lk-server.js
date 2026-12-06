@@ -19,6 +19,7 @@ require('../renderer/gst.js');
 require('../renderer/gst-online.js');
 require('../renderer/tds.js');
 require('../renderer/banking.js');
+require('../renderer/share.js');
 require('../renderer/security.js');
 
 const DEFAULT_PORT = 9050;

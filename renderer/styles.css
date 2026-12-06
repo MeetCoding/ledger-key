@@ -305,3 +305,51 @@ body.entry-hi input.finput[data-tl]:focus { box-shadow: inset 0 -2px 0 #c26b00; 
 .inv-upi { display: flex; gap: 10px; align-items: center; border: 1px solid #000; border-top: none; padding: 5px 7px; }
 .inv-upi .lbl { font-size: 10.5px; color: #333; }
 @media print { .chq { border: none; background: none; } .chq-sheet .inv-note { display: none; } @page { margin: 0; } }
+
+/* v0.9: invoice template v2 */
+.inv-sheet.inv-has-wm { position: relative; overflow: hidden; }
+.inv-wm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 1; }
+.inv-wm span { font-size: 110px; font-weight: 800; transform: rotate(-30deg); color: #000; letter-spacing: 6px; }
+.inv-wm img { max-width: 70%; max-height: 70%; }
+.inv-hdr { text-align: center; font-size: 10.5px; margin-bottom: 3px; }
+.inv-logos { display: flex; gap: 6px; } .inv-logos img { max-height: 42px; max-width: 90px; object-fit: contain; }
+.inv-sign { max-height: 46px; max-width: 160px; align-self: flex-end; object-fit: contain; margin: 4px 0; }
+.inv-extra > div + div { margin-top: 3px; }
+/* v0.9: dashboard */
+.dash { flex: 1; overflow: auto; padding: 12px 16px; }
+.dash-head { margin-bottom: 10px; color: var(--muted, #555); }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.dash-tile { border: 1px solid var(--line, #c8cfdc); background: var(--panel, #fff); padding: 10px 12px; border-radius: 4px; cursor: pointer; min-height: 120px; }
+.dash-tile.sel { outline: 2px solid var(--accent, #1d4ed8); outline-offset: -1px; background: var(--sel-bg, #eef3ff); }
+.dt-title { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted, #555); }
+.dt-value { font-size: 22px; font-weight: 700; margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+.dt-lines > div { display: flex; justify-content: space-between; font-size: 12px; border-top: 1px dotted var(--line, #d5dae4); padding: 2px 0; font-variant-numeric: tabular-nums; }
+.dt-chart { display: flex; align-items: flex-end; gap: 4px; height: 34px; margin-bottom: 4px; }
+.dt-chart span { flex: 1; background: var(--accent, #1d4ed8); opacity: .65; min-height: 1px; }
+/* v0.9: SmartFind */
+.dialog.sf { width: 720px; max-width: 92vw; }
+.sf-in { width: calc(100% - 24px); margin: 10px 12px 6px; padding: 7px 9px; font-size: 15px; }
+.sf-list { max-height: 50vh; overflow: auto; margin: 0 12px 8px; }
+.sf-row { display: grid; grid-template-columns: 100px 1fr auto; gap: 10px; padding: 4px 6px; cursor: pointer; }
+.sf-row.sel { background: var(--sel-bg, #ffe59a); }
+.sf-k { color: var(--muted, #555); font-size: 12px; } .sf-s { color: var(--muted, #555); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
+.sf-empty { padding: 10px 6px; color: var(--muted, #555); }
+/* v0.9: POS */
+.pos { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.pos-bar { padding: 10px 14px; border-bottom: 1px solid var(--line, #c8cfdc); }
+.pos-in { width: 100%; font-size: 17px; padding: 8px 10px; }
+.pos-body { flex: 1; overflow: auto; padding: 10px 14px; }
+.pos-grid { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
+.pos-lines tr.sel td { background: var(--sel-bg, #ffe59a); }
+.pos-tot > div { display: flex; justify-content: space-between; padding: 4px 0; font-variant-numeric: tabular-nums; }
+.pos-tot .pos-grand { font-size: 24px; border-top: 2px solid currentColor; margin-top: 6px; padding-top: 8px; }
+.pos-tot .muted { display: block; font-size: 12px; margin-top: 12px; }
+/* thermal receipt */
+.th-sheet { background: #fff; color: #000; margin: 0 auto; padding: 3mm; font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.35; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.th-sheet.w80 { width: 72mm; page: thermal80; } .th-sheet.w58 { width: 48mm; font-size: 10.5px; page: thermal58; }
+.th-sheet hr { border: none; border-top: 1px dashed #000; margin: 3px 0; }
+.th-c { text-align: center; } .th-b { font-weight: 700; } .th-big { font-size: 15px; }
+.th-row { display: flex; justify-content: space-between; gap: 6px; }
+@page thermal80 { size: 80mm auto; margin: 2mm; }
+@page thermal58 { size: 58mm auto; margin: 1mm; }
+@media print { .th-sheet { box-shadow: none; } }

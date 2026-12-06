@@ -1,0 +1,161 @@
+// Keyboard end-to-end test of v0.9 sharing and productivity: Share menu (Alt+M), e-mail settings, Ctrl+M e-mail with PDF,
+// WhatsApp (Ctrl+Alt+W), payment reminders (bulk e-mail, WhatsApp), invoice template v2 (F12 on a printed invoice),
+// Dashboard tiles, SmartFind (Alt+F), POS billing with split payment and thermal receipt.
+import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
+import fs from 'fs';
+const BASE = process.argv[2] || 'http://localhost:8765/index.html';
+const SHOTS = '/tmp/lk-shots'; fs.mkdirSync(SHOTS, { recursive: true });
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/404|favicon/.test(m.text())) errs.push(m.text()); });
+let passed = 0, failed = 0;
+const check = (c, m) => { if (c) { passed++; console.log('  ok  ' + m); } else { failed++; console.log('  FAIL ' + m); } };
+const k = async (...ks) => { for (const x of ks) { await page.keyboard.press(x); await page.waitForTimeout(50); } };
+const type = async s => { await page.keyboard.type(s, { delay: 8 }); await page.waitForTimeout(40); };
+const crumb = () => page.textContent('#crumb-title');
+const toast = () => page.textContent('#toast');
+const active = () => page.evaluate(() => { const a = document.activeElement; return a ? (a.dataset.key || a.dataset.fid || a.id) : null; });
+const table = () => page.evaluate(() => [...document.querySelectorAll('#work table.rt tr')].map(tr => [...tr.children].map(td => td.textContent.trim()).join(' | ')).join('\n'));
+const overlay = () => page.textContent('#overlays');
+const ev = (fn, a) => page.evaluate(fn, a);
+const wait = ms => page.waitForTimeout(ms || 200);
+const shot = n => page.screenshot({ path: `${SHOTS}/${n}.png` });
+async function toField(key, max = 60) { for (let i = 0; i < max; i++) { if ((await active()) === key) return; await k('Enter'); } throw new Error('could not reach ' + key + ' (at ' + (await active()) + ')'); }
+const accept = async () => { await page.keyboard.press('Control+A'); await wait(300); };
+const R = n => Math.round(n * 100);
+
+try {
+  await page.goto(BASE); await ev(() => localStorage.clear()); await page.reload(); await wait(300);
+  await k('C'); await type('Share Test Co'); await toField('state'); await type('gujar'); await k('Enter');
+  await toField('fyStart'); await type('1-4-2026'); await accept(); await wait(200);
+  await k('F2'); await type('6-12-2026'); await k('Enter');
+  await ev(async () => { const b = App.books; const G = n => b.groupByName(n).id; const T = n => b.vtypeByName(n).id;
+    b.setFeatures({ maintainInventory: true });
+    const hdfc = b.createLedger({ name: 'HDFC Bank', groupId: G('Bank Accounts'), accountNo: '50100099887766', ifsc: 'HDFC0001234' });
+    const ravi = b.createLedger({ name: 'Ravi Stores', groupId: G('Sundry Debtors'), creditDays: '30', mobile: '9825012345', email: 'ravi@example.com' });
+    const asha = b.createLedger({ name: 'Asha Traders', groupId: G('Sundry Debtors'), mobile: '9898989898' });
+    const sales = b.createLedger({ name: 'Sales', groupId: G('Sales Accounts') });
+    b.saveVoucher({ typeId: T('Sales'), date: '2026-09-01', entries: [{ ledgerId: ravi.id, amount: 1200000 }, { ledgerId: sales.id, amount: -1200000 }] });
+    b.saveVoucher({ typeId: T('Sales'), date: '2026-10-10', ref: 'PO-4471', narration: 'Diwali order', entries: [{ ledgerId: asha.id, amount: 450000 }, { ledgerId: sales.id, amount: -450000 }] });
+    b.saveVoucher({ typeId: T('Receipt'), date: '2026-11-15', entries: [{ ledgerId: hdfc.id, amount: 300000 }, { ledgerId: ravi.id, amount: -300000 }] });
+    const nos = b.createUnit({ symbol: 'Nos', name: 'Numbers', decimals: 0 });
+    b.createItem({ name: 'Notebook A5', alias: '8901234567890', unitId: nos.id, stdPrice: 5000 });
+    b.createItem({ name: 'Gel Pen Blue', unitId: nos.id, stdPrice: 1000 });
+    await App.persist(); });
+
+  console.log('Share menu and e-mail settings');
+  await page.keyboard.press('Alt+M'); await wait(200);
+  check(/E-mail[\s\S]*WhatsApp[\s\S]*Payment Reminders[\s\S]*E-mail Settings/.test(await overlay()), 'Alt+M lists E-mail, WhatsApp, Payment Reminders, E-mail Settings');
+  await k('S'); await wait(300);
+  check((await crumb()) === 'E-mail Settings', 'E-mail Settings form');
+  await type('smtp.gmail.com'); await k('Enter'); await k('Enter'); await k('Enter'); await type('accounts@sharetest.in'); await k('Enter'); await type('app-password-123'); await k('Enter'); await type('Share Test Co <accounts@sharetest.in>');
+  await accept(); await wait(200);
+  check(/E-mail settings saved/.test(await toast()), 'settings saved');
+  check(await ev(() => JSON.parse(localStorage.getItem('lk.mail')).host === 'smtp.gmail.com'), 'SMTP host stored');
+
+  console.log('Ctrl+M on a report and on an invoice');
+  await ev(() => App.push(Reports.trialBalance())); await wait(300);
+  await page.keyboard.press('Control+M'); await wait(250);
+  check(/E-mail/.test(await overlay()) && /Trial Balance is attached as a PDF|report is attached/.test(await overlay()), 'e-mail dialog for the report');
+  await type('ca@example.com'); await k('Enter'); await k('Enter'); await k('Enter'); await wait(400);
+  let mail = await ev(() => window.__sentMail && window.__sentMail[0]);
+  check(mail && mail.to === 'ca@example.com' && /Trial Balance/.test(mail.subject) && mail.attachPdf && /Trial Balance\.pdf/.test(mail.attachPdf.name), 'report e-mailed with the PDF attached');
+  await k('Escape'); await wait(150);
+  const vid = await ev(() => App.books.d.vouchers[0].id);
+  await ev(id => App.push(new InvoicePrintScreen(id)), vid); await wait(300);
+  await page.keyboard.press('Control+M'); await wait(250);
+  check((await page.inputValue('#overlays input >> nth=0')) === 'ravi@example.com', 'party e-mail filled in');
+  await k('Enter'); await k('Enter'); await k('Enter'); await wait(400);
+  mail = await ev(() => window.__sentMail[1]);
+  check(mail && /Invoice 1 dated 1-Sep-26 from Share Test Co/.test(mail.subject) && /12,000\.00/.test(mail.text), 'invoice e-mailed');
+
+  console.log('WhatsApp');
+  await page.keyboard.press('Control+Alt+W'); await wait(250);
+  await k('Enter'); await wait(250);
+  check((await ev(() => window.__openedShare)).startsWith('https://wa.me/919825012345?text=Dear%20Ravi%20Stores'), 'Ctrl+Alt+W opens wa.me with the invoice text');
+
+  console.log('Invoice template v2');
+  await k('F12'); await wait(300);
+  check((await crumb()) === 'Invoice Template', 'F12 on the printed invoice opens the template');
+  await ev(() => { window.__nextImage = { name: 'sign.png', dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' }; });
+  await page.keyboard.press('Alt+S'); await wait(250);
+  await toField('header'); await type('Subject to Ahmedabad jurisdiction');
+  await toField('terms'); await type('Interest at 18% after the due date');
+  await toField('showBank'); await k('Y'); await k('Enter');
+  await toField('wmText'); await type('ORIGINAL');
+  await toField('cfL0'); await type('Vehicle No.'); await k('Enter'); await type('GJ01AB1234');
+  await accept(); await wait(300);
+  const inv = await page.textContent('#work');
+  check(/Subject to Ahmedabad jurisdiction/.test(inv) && /Vehicle No\.GJ01AB1234/.test(inv) && /HDFC0001234/.test(inv) && /Interest at 18%/.test(inv), 'header, custom field, bank details and terms printed');
+  check(await ev(() => !!document.querySelector('.inv-wm') && /ORIGINAL/.test(document.querySelector('.inv-wm').textContent) && !!document.querySelector('img.inv-sign')), 'watermark and signature image printed');
+  await shot('96-invoice-template');
+  await k('Escape'); await wait(150);
+  check((await crumb()) === 'Gateway of LedgerKey', 'back at Gateway');
+
+  console.log('Payment reminders');
+  await ev(() => App.push(Reports.reminders())); await wait(300);
+  let t = await table();
+  check(/Ravi Stores \| 9825012345 \| ravi@example\.com \| 9,000\.00 \| 9,000\.00 \| 66 days/.test(t) && /Asha Traders/.test(t), 'overdue debtors with outstanding and age');
+  await page.keyboard.press('Alt+S'); await wait(200);
+  await page.keyboard.press('Alt+E'); await wait(250);
+  check(/Send payment reminders by e-mail to 1 party/.test(await overlay()), 'bulk e-mail asks for confirmation');
+  await k('Enter'); await wait(500);
+  mail = await ev(() => window.__sentMail[2]);
+  check(mail && mail.to === 'ravi@example.com' && /Payment reminder from Share Test Co/.test(mail.subject) && /66 days overdue/.test(mail.text), 'reminder e-mailed');
+  await ev(() => { const s = App.top(); const i = s.rowEls[0].findIndex(tr => tr._row && tr._row.d && tr._row.d.name === 'Asha Traders'); s.sel.i = i; s.paintSel(); });
+  await page.keyboard.press('Alt+W'); await wait(250); await k('Enter'); await wait(300);
+  check(/^https:\/\/wa\.me\/919898989898\?text=Dear%20Asha%20Traders/.test(await ev(() => window.__openedShare)), 'WhatsApp reminder link');
+  t = await table();
+  check(/\(email\)/.test(t) && /\(whatsapp\)/.test(t), 'last reminder shown per party');
+  await k('Escape'); await wait(150);
+
+  console.log('Dashboard');
+  await k('G'); await wait(300);
+  check((await crumb()) === 'Dashboard', 'Gateway G opens the Dashboard');
+  const dash = await page.textContent('#work');
+  check(/Receivables13,500\.00/.test(dash.replace(/\s+/g, '')) || /Receivables\s*13,500\.00/.test(dash), 'receivables tile 13,500');
+  await shot('97-dashboard');
+  await k('ArrowRight'); await k('Enter'); await wait(300);
+  check((await crumb()) === 'Payment Reminders', 'Enter on a tile drills down');
+  await k('Escape'); await wait(150); await k('Escape'); await wait(150);
+
+  console.log('SmartFind');
+  await page.keyboard.press('Alt+F'); await wait(200);
+  await type('PO-4471'); await wait(200);
+  check(/Voucher[\s\S]*Sales No\. 2/.test(await overlay()), 'reference finds the voucher');
+  await page.fill('.sf-in', ''); await type('rav'); await wait(150);
+  check(/Ledger\s*Ravi Stores/.test(await overlay()), 'partial name finds the ledger');
+  await k('Enter'); await wait(300);
+  check(/Ledger/.test(await crumb()) && /Ravi Stores/.test(await page.textContent('#work')), 'Enter opens the ledger');
+  await k('Escape'); await wait(150);
+  await page.keyboard.press('Alt+F'); await wait(150); await type('trial bal'); await wait(150);
+  check(/Go To[\s\S]*Trial Balance/.test(await overlay()), 'reports are found too');
+  await k('Escape'); await wait(150);
+
+  console.log('POS billing');
+  await k('O'); await wait(300);
+  check((await crumb()) === 'POS Billing', 'Gateway O opens POS Billing');
+  await type('3*note'); await k('Enter'); await wait(200);
+  await type('8901234567890'); await k('Enter'); await wait(200);
+  await type('gel pen'); await k('Enter'); await wait(250);
+  let pos = await page.textContent('#work');
+  check(/Notebook A5\s*4 Nos/.test(pos) && /Gel Pen Blue/.test(pos) && /210\.00/.test(pos), 'scan/type adds and merges lines (4 notebooks + pen = 210)');
+  await k('ArrowUp'); await page.keyboard.press('Alt+D'); await wait(200); await type('10'); await k('Enter'); await wait(200);
+  pos = await page.textContent('#work');
+  check(/10%/.test(pos), 'discount on the selected line');
+  const total = await ev(() => App.top().preview().total);
+  await accept(); await wait(250);
+  check(/Payment: /.test(await overlay()), 'Ctrl+A asks for payment');
+  await page.fill('#overlays input >> nth=0', '100'); await k('Enter'); await type(String((total - 10000) / 100)); await k('Enter'); await k('Enter'); await wait(400);
+  check(/Print the receipt\?/.test(await overlay()), 'saved; asks to print the receipt');
+  await k('Enter'); await wait(300);
+  check((await crumb()) === 'POS Receipt' && /TOTAL/.test(await page.textContent('#work')), 'thermal receipt');
+  await shot('98-pos-receipt');
+  const pv = await ev(() => { const b = App.books; const v = b.d.vouchers[b.d.vouchers.length - 1]; return { type: b.vtype(v.typeId).name, items: v.items.length, pays: v.posPay.payments.length }; });
+  check(pv.type === 'POS Invoice' && pv.items === 2 && pv.pays === 2, 'POS Invoice saved with 2 items and split payment');
+  await k('Escape'); await wait(150);
+  check(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+} catch (e) { failed++; console.log('  FAIL exception: ' + e.message); await shot('99-share-fail'); }
+console.log(`\n${passed} passed, ${failed} failed`);
+await browser.close();
+process.exit(failed ? 1 : 0);
