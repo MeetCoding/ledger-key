@@ -13,7 +13,7 @@ const Security = {
   /** Report names used by role rules for a report screen title. */
   reportTargets(title) {
     const t = String(title || '');
-    const map = [[/^TDS|TCS/, 'TDS Reports'], [/^Balance Sheet/, 'Balance Sheet'], [/^Profit & Loss/, 'Profit & Loss'], [/^Trial Balance/, 'Trial Balance'], [/^Day Book/, 'Day Book'],
+    const map = [[/^TDS|TCS/, 'TDS Reports'], [/^Bank |^Cheque|^e-Payments|^Deposit Slip|^Payment Advice|^Post-dated/, 'Banking'], [/^Balance Sheet/, 'Balance Sheet'], [/^Profit & Loss/, 'Profit & Loss'], [/^Trial Balance/, 'Trial Balance'], [/^Day Book/, 'Day Book'],
       [/^Ledger/, 'Ledger'], [/^Group Summary|Receivables|Payables/, 'Group Summary'], [/Cash|Bank Book/, 'Cash/Bank Book'], [/Register|Order Book/, 'Registers'],
       [/^Ratio/, 'Ratio Analysis'], [/Outstanding/, 'Outstanding'], [/^Stock Summary/, 'Stock Summary'], [/GST|GSTR|HSN|Uncertain|Tax Analysis/, 'GST Reports'],
       [/^Edit Log|Deleted Vouchers|Login History/, 'Edit Log'], [/Negative|Exception/, 'Exception Reports'], [/Chart of|List of/, 'Chart of Accounts'],

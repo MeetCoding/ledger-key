@@ -60,7 +60,7 @@ class GatewayScreen extends MenuScreen {
       sections: () => [
         { header: 'Masters', items: [{ label: 'Create', mn: 'C', run: () => App.push(mastersMenu('create')) }, { label: 'Alter', mn: 'A', run: () => App.push(mastersMenu('alter')) }, { label: 'Chart of Accounts', mn: 'H', run: () => App.push(chartMenu()) }] },
         { header: 'Transactions', items: [{ label: 'Vouchers', mn: 'V', run: () => Actions.newVoucher() }, { label: 'Day Book', mn: 'K', run: () => App.push(Reports.dayBook()) }] },
-        { header: 'Utilities', items: [{ label: 'Banking', mn: 'N', off: true, offMsg: OFF.banking }] },
+        { header: 'Utilities', items: [{ label: 'Banking', mn: 'N', run: () => Actions.banking() }] },
         { header: 'Reports', items: [{ label: 'Balance Sheet', mn: 'B', run: () => App.push(Reports.balanceSheet()) }, { label: 'Profit & Loss A/c', mn: 'P', run: () => App.push(Reports.profitLoss()) },
           { label: 'Stock Summary', mn: 'S', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(Reports.stockSummary()) }, { label: 'Ratio Analysis', mn: 'R', run: () => App.push(Reports.ratios()) }] },
         { gap: true, items: [{ label: 'Display More Reports', mn: 'D', run: () => App.push(moreReportsMenu()) }, { label: 'Dashboard', mn: 'G', off: true, offMsg: 'Dashboard arrives in v0.9' }] },
