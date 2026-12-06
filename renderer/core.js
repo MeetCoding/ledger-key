@@ -497,6 +497,7 @@
       const out = { items, partyId: v.partyId || null, allocLedgerId: v.allocLedgerId || null, trackRef: v.trackRef || '', priceLevel: v.priceLevel || '',
         orderIds: (v.orderIds || []).slice(), dueDate: v.dueDate || '', pos: v.pos || '', shipToId: v.shipToId || null, rcm: !!v.rcm,
         instrument: cleanInstrument(v.instrument), challan: cleanChallan(v.challan),
+        postDated: !!v.postDated,
         posPay: v.posPay && Array.isArray(v.posPay.payments) ? { payments: v.posPay.payments.map(p => ({ ledgerId: p.ledgerId, amount: Math.round(p.amount) || 0 })), tendered: Math.max(0, Math.round(v.posPay.tendered || 0)) } : null };
       out.gst = this.gstSnapshot ? this.gstSnapshot(Object.assign({}, v, out)) : null;
       if (this.tdsSnapshot) out.tds = this.tdsSnapshot(Object.assign({}, v, out));
@@ -941,7 +942,7 @@
 
   const LK_HOOKS = {};
   const LK = {
-    APP_VERSION: '0.8.0', INSTRUMENT_KINDS, HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
+    APP_VERSION: '1.0.0', INSTRUMENT_KINDS, HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
     MONTHS, WEEKDAYS, NATURE, PRIMARY_GROUPS, SUB_GROUPS, VOUCHER_BASES, BASE_BY_NAME,
     evalExpr, parseAmount, fmtAmount, fmtDrCr, parseDate, fmtDate, fmtDateLong, weekday, todayISO, addDays, addYears, fyStartOf, fyEndOf,
     newCompanyData, Books, LedgerError, parseXml, importTallyXml, norm

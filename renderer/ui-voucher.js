@@ -36,7 +36,7 @@ class VoucherScreen extends Screen {
     const base = LK.BASE_BY_NAME[this.b.vtype(typeId).base];
     const emode = this.defaultMode(base);
     this.st = { typeId, date, ref: '', narration: '', optional: false, emode, header: '', alloc: '', trackRef: '', priceLevel: '', lines: [this.blankLine()], sec: {},
-      orderIds: [], dueDate: '', pos: '', shipTo: '', challan: null, instrument: null };
+      orderIds: [], dueDate: '', pos: '', shipTo: '', challan: null, instrument: null, postDated: false };
     for (const s of this.sectionsFor(emode)) this.st.sec[s] = [this.blankRow()];
     if (emode === 'item' && !base.invOnly) { const a = this.defaultAlloc(base); if (a) this.st.alloc = a; }
     this.dirty = false;
@@ -52,7 +52,7 @@ class VoucherScreen extends Screen {
     const name = id => (b.ledger(id) || {}).name || '';
     const st = { typeId: v.typeId, date: v.date, ref: v.ref || '', narration: v.narration || '', optional: !!v.optional, emode: 'double', header: '', alloc: '', trackRef: v.trackRef || '',
       priceLevel: v.priceLevel || '', lines: [], sec: {}, orderIds: (v.orderIds || []).slice(), dueDate: v.dueDate || '', pos: v.pos ? LK.stateLabel(v.pos) : '', shipTo: name(v.shipToId),
-      challan: v.challan ? Object.assign({}, v.challan) : null, instrument: v.instrument ? Object.assign({}, v.instrument) : null };
+      challan: v.challan ? Object.assign({}, v.challan) : null, instrument: v.instrument ? Object.assign({}, v.instrument) : null, postDated: !!v.postDated };
     const hs = base.header === 'Dr' ? 1 : -1;
     const hasItems = v.items && v.items.length;
     if (base.special || base.invOnly || (hasItems && v.mode === 'item')) {
@@ -863,7 +863,7 @@ class VoucherScreen extends Screen {
         mode: st.emode, optional: st.optional, partyId: party && (st.emode === 'item' || (st.emode === 'single' && this.isGstBase())) ? party.id : null, allocLedgerId: alloc && st.emode === 'item' ? alloc.id : null,
         trackRef: st.emode === 'item' ? st.trackRef : '', priceLevel: st.emode === 'item' ? st.priceLevel : '',
         orderIds: this.showOrders() ? st.orderIds.slice() : [], dueDate: this.base.order ? st.dueDate : '', pos: this.isGstBase() ? (LK.stateCode(st.pos) || '') : '',
-        shipToId: this.showShipTo() && ship ? ship.id : null, challan: st.challan || null, instrument: st.instrument || null });
+        shipToId: this.showShipTo() && ship ? ship.id : null, challan: st.challan || null, instrument: st.instrument || null, postDated: !!st.postDated });
       App.co.lastType = st.typeId;
       await App.persist();
       Toast.show((this.alterId ? 'Altered: ' : 'Saved: ') + b.voucherLabel(v));

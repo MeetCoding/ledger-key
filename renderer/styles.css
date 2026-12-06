@@ -353,3 +353,27 @@ body.entry-hi input.finput[data-tl]:focus { box-shadow: inset 0 -2px 0 #c26b00; 
 @page thermal80 { size: 80mm auto; margin: 2mm; }
 @page thermal58 { size: 58mm auto; margin: 1mm; }
 @media print { .th-sheet { box-shadow: none; } }
+
+/* v1.0: dark mode, high contrast, focus */
+body.dark {
+  --navy: #0f1626; --menu: #1b2740; --menu-hi: #2a3a5e; --crumb: #1c2333; --work: #151a24; --panel: #1b2130; --border: #3a4458; --rule: #2a3242;
+  --rb: #181e2b; --rb-btn: #222a3b; --text: #e3e7ef; --muted: #9aa4b8; --dim: #5d677b; --hl: #6b5a12; --hl-field: #3f3711; --neg: #ff8a80; --accent: #3e5a98; --ok: #6fd38f;
+  color-scheme: dark;
+}
+body.dark .rb-btn { border-color: #364055; } body.dark .rb-btn:hover, body.dark .bb-btn:hover { background: #2b3448; }
+body.dark #crumb { color: #c9d3ea; } body.dark .rb-btn b { color: #ffd24d; }
+body.dark table.rt th, body.dark .vtable th { background: #222a3b; } body.dark table.rt tfoot td, body.dark #calc { background: #1e2535; }
+body.dark .badge { background: #4a3510; color: #ffc46b; } body.dark table.rt tr.warn td { color: #ffb36b; }
+body.dark input, body.dark .finput { background: #10151f; color: var(--text); border-color: #3a4458; }
+body.dark .finput:focus { background: var(--hl-field); }
+body.dark .dash-tile.sel { background: #23304d; } body.dark .sf-row.sel, body.dark .pos-lines tr.sel td { background: #4d4214; }
+body.dark .inv-wrap { background: #0e121a; }
+body.hc { --text: #000; --muted: #222; --border: #000; --rule: #444; --hl: #ffd400; --accent: #00205b; --neg: #a00000; }
+body.hc.dark { --text: #fff; --muted: #e6e6e6; --border: #fff; --rule: #bbb; --hl: #8a7300; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body.big-focus :focus, body.big-focus .sel, body.big-focus tr.sel td { outline: 3px solid #ff9800 !important; outline-offset: -2px; }
+@media print { body.dark { --work: #fff; --panel: #fff; --text: #000; } }
+table.rt tr.marked td { background: #dbe8ff; font-weight: 600; } body.dark table.rt tr.marked td { background: #2c3c63; }
+body.dark .info-pane .big, body.dark .bb-btn b, body.dark .form-sect, body.dark .lp-create b, body.dark .rep-title, body.dark .vsec-title, body.dark .sq-grid h3,
+body.dark .dialog .d-keys span b, body.dark .help-table td:first-child, body.dark table.rt tr.head td, body.dark .calc-head { color: #a9bff0; }
+body.dark .dialog, body.dark .picker, body.dark .listpanel { background: var(--panel); color: var(--text); }

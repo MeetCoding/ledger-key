@@ -63,7 +63,7 @@
     async checkUpdate() { return window.__updateInfo || { current: '1.0.0', latest: null, newer: false, note: 'Browser build: no update check' }; },
     async logError(x) { (window.__errorLog = window.__errorLog || []).push(x); return true; },
     async errorLog(act) { if (act === 'clear') window.__errorLog = []; return (window.__errorLog || []).map(x => x.kind + '  ' + x.message).join('\n'); },
-    async info() { return { version: '0.8.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
+    async info() { return { version: '1.0.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
   };
 
   function desktopStore() {
@@ -71,7 +71,7 @@
     ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'openImage', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info',
       'chooseDataDir', 'resetDataDir', 'backupGet', 'backupSet', 'backupChooseFolder', 'backupRunNow', 'serverStart', 'serverStop', 'serverStatus', 'serverDiscover', 'openUrl',
       'openShare', 'mailGet', 'mailSet', 'mailTest', 'mailSend', 'checkUpdate', 'logError', 'errorLog']
-      .forEach(k => { s[k] = (...a) => host[k](...a); });
+      .forEach(k => { s[k] = (...a) => Promise.resolve(host[k](...a)).catch(e => { throw new Error(String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }); });
     return s;
   }
   window.Store = host ? desktopStore() : browserStore;

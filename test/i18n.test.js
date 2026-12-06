@@ -36,3 +36,15 @@ test('interface translation with suffixes; unknown strings stay English', () => 
   const n = Object.keys(I18n.DICTS.hi).length;
   assert.ok(n > 380, 'dictionary has ' + n + ' entries');
 });
+
+test('regional display languages: 8 languages with the core screens', () => {
+  const I = require('../renderer/i18n.js'); require('../renderer/i18n-regional.js');
+  const codes = ['gu', 'mr', 'bn', 'ta', 'te', 'kn', 'ml', 'pa'];
+  for (const c of codes) {
+    assert.ok(I.LANGS.some(l => l.code === c && l.partial), c + ' listed');
+    for (const k of I.REGIONAL_KEYS) { const v = I.t(k, c); assert.ok(v && v !== k || /^(POS|GST|TDS)/.test(k), c + ': ' + k); }
+  }
+  assert.equal(I.t('Gateway of LedgerKey', 'mr'), 'लेजरकीचे प्रवेशद्वार');
+  assert.equal(I.t('Delete (Alt+D)', 'bn'), 'মুছুন (Alt+D)');
+  assert.equal(I.t('Some text not in the list', 'ta'), 'Some text not in the list');
+});

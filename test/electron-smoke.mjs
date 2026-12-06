@@ -75,9 +75,23 @@ await app.close();
 check((await win.textContent('#crumb-company')) === 'Disk Test Co', 'company re-opened from disk after restart');
 // ---- v0.7: machine name, encryption on disk, scheduled backups, data path, server mode and discovery
 const info = await win.evaluate(() => Store.info());
-check(info.version === '0.8.0' && !!info.machine, 'app reports version ' + info.version + ' and machine ' + info.machine);
+check(info.version === '1.0.0' && !!info.machine, 'app reports version ' + info.version + ' and machine ' + info.machine);
 const bad = await win.evaluate(() => Store.openUrl('https://example.com/phish').then(() => 'opened', e => e.message));
-check(/Only government GST portals/.test(bad), 'portal opener refuses non-government addresses');
+check(/Only government tax portals/.test(bad), 'portal opener refuses non-government addresses');
+// ---- v0.9 / v1.0: share links, e-mail settings in the OS key store, error log, update check
+const badShare = await win.evaluate(() => Store.openShare('https://example.com/x').then(() => 'opened', e => e.message));
+check(/Only WhatsApp, e-mail and LedgerKey release links/.test(badShare), 'share opener allows only WhatsApp, mailto and release links');
+const mset = await win.evaluate(() => Store.mailSet({ host: 'smtp.invalid', port: 587, user: 'me@example.com', pass: 'app-pass-1', from: 'Me <me@example.com>' }));
+const cfgDir = fs.readdirSync(path.join(home, '.config')).map(d => path.join(home, '.config', d)).find(d => fs.existsSync(path.join(d, 'mail.json')));
+const mjson = JSON.parse(fs.readFileSync(path.join(cfgDir, 'mail.json'), 'utf8'));
+const mget = await win.evaluate(() => Store.mailGet());
+check(mset.ok && mget.hasPassword && mget.host === 'smtp.invalid' && !JSON.stringify(mjson).includes('app-pass-1') && !JSON.stringify(mget).includes('app-pass'), 'e-mail settings saved; password not stored or returned in clear (' + mjson.passEnc + ')');
+const mtest = await win.evaluate(() => Store.mailTest().then(() => 'ok', e => e.message));
+check(mtest !== 'ok', 'SMTP test reports a bad server: ' + String(mtest).slice(0, 60));
+await win.evaluate(async () => { App.settings.errorLog = true; await Store.setSettings(App.settings); await Store.logError({ kind: 'test', message: 'smoke test error entry' }); });
+check(/smoke test error entry/.test(await win.evaluate(() => Store.errorLog())), 'opt-in error log written on this computer');
+const upd = await win.evaluate(() => Store.checkUpdate().then(r => 'current ' + r.current + (r.latest ? ', latest ' + r.latest : ''), e => 'error: ' + e.message));
+check(/current 1\.0\.0|error: /.test(upd), 'update check answers (' + upd + ')');
 check(await win.evaluate(() => typeof qrcode === 'function' && typeof LK.GstGateway === 'function'), 'online GST modules and QR library load in the packaged app');
 await win.evaluate(async () => { App.co.vk = await LK.vaultKey('Vault#1234'); await App.persist(); });
 const coFile = path.join(dataDir, files[0]);
@@ -123,5 +137,14 @@ const hl = await rc.list();
 check(hl.length === 1 && hl[0].name === 'Disk Test Co' && hl[0].encrypted, 'headless server lists the encrypted company');
 rc.close(); proc.kill(); await new Promise(r => setTimeout(r, 300));
 fs.copyFileSync(path.join(out, fs.readdirSync(out).find(f => f.endsWith('Balance Sheet.pdf'))), '/tmp/lk-shots/balance-sheet.pdf');
+// ---- v1.0 crash safety: a damaged company file is recovered from the .bak copy written by the previous save
+check(fs.existsSync(coFile + '.bak'), 'previous version kept as .bak on save');
+const goodBak = fs.readFileSync(coFile + '.bak', 'utf8');
+fs.writeFileSync(coFile, goodBak.slice(0, Math.floor(goodBak.length / 2))); // power cut in the middle of a write
+({ app, win } = await launch());
+const rec = await win.evaluate(id => Store.load(id).then(t => { try { JSON.parse(t); return 'ok'; } catch (e) { return 'bad'; } }, e => e.message), files[0].slice(0, -4));
+check(rec === 'ok' && JSON.parse(fs.readFileSync(coFile, 'utf8')) && fs.readdirSync(dataDir).some(f => f.includes('.damaged-')), 'damaged company file recovered from .bak; damaged copy kept aside');
+check(/recovered from its backup copy/.test(await win.evaluate(() => Store.errorLog())), 'recovery noted in the error log');
+await app.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -156,7 +156,7 @@ class ReportScreen extends Screen {
       { key: 'D', label: 'Delete', run: () => this.voucherAction('delete'), off: !vr },
       { key: 'X', label: 'Cancel Vch', run: () => this.voucherAction('cancel'), off: !vr },
       { key: '2', label: 'Duplicate', run: () => this.voucherAction('dup'), off: !vr },
-      { key: 'Space', label: 'Select', run: () => {}, off: true }
+      { key: 'Space', label: 'Select', run: () => this.onKey('Space') }
     ];
   }
   configure() { return this.cfg.configure ? () => this.cfg.configure(this) : null; }

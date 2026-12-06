@@ -622,13 +622,13 @@ const ServerUI = {
 /* ---------------------------------------------------------------- languages */
 const Languages = {
   init() { I18n.setLang(App.settings.lang || 'en'); I18n.setEntryLang(App.settings.entryLang || 'en'); },
-  items(cur) { return I18n.LANGS.map((l, i) => ({ label: l.name + (l.native !== l.name ? '  ' + l.native : ''), value: l.code, mn: String(i + 1), hint: l.code === cur ? 'current' : '' })); },
+  items(cur) { return I18n.LANGS.map((l, i) => ({ label: l.name + (l.native !== l.name ? '  ' + l.native : ''), value: l.code, mn: i < 9 ? String(i + 1) : '0', hint: (l.code === cur ? 'current' : '') + (l.partial ? (l.code === cur ? ' · ' : '') + 'main screens' : '') })); },
   async chooseDisplay() {
     const it = await pick({ title: 'Display Language (Ctrl+K)', items: this.items(I18n.lang) });
     if (!it) return;
     I18n.setLang(it.value); App.settings.lang = it.value; App.saveSettings();
     const t = App.top(); if (t instanceof MenuScreen) t.show(); else if (t && t.rebuild) t.rebuild(); App.chrome();
-    Toast.show(it.value === 'en' ? 'Display language: English' : 'प्रदर्शन भाषा: हिन्दी (Display language: Hindi)');
+    const L = I18n.LANGS.find(l => l.code === it.value) || {}; Toast.show(it.value === 'en' ? 'Display language: English' : it.value === 'hi' ? 'प्रदर्शन भाषा: हिन्दी (Display language: Hindi)' : 'Display language: ' + L.name + ' (' + L.native + ') for the main screens; other text stays in English');
   },
   async chooseEntry() {
     const it = await pick({ title: 'Data Entry Language (Ctrl+W)', items: this.items(I18n.entryLang) });

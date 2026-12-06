@@ -715,7 +715,7 @@ const Actions = {
   async dataPath() { await Dialog.alert('Company data is stored in:\n' + (await Store.dataDir()), 'Data Path'); },
   async about() {
     const i = await Store.info();
-    await Dialog.alert('LedgerKey ' + i.version + ' (preview)\nKeyboard-first accounting with Tally-style screens and shortcuts.\n\nElectron ' + i.electron + ' · ' + i.platform + ' ' + i.arch + '\nData folder: ' + i.dataDir, 'About LedgerKey');
+    await Dialog.alert('LedgerKey ' + i.version + '\nKeyboard-first accounting with Tally-style screens and shortcuts.\n\nElectron ' + i.electron + ' · ' + i.platform + ' ' + i.arch + '\nData folder: ' + i.dataDir, 'About LedgerKey');
   },
   help() { App.push(Reports.help()); }
 };

@@ -47,48 +47,63 @@
   B.invoiceBank = function () { return this.d.ledgers.find(l => (this.isUnder(l.groupId, 'Bank Accounts') || this.isUnder(l.groupId, 'Bank OD A/c')) && l.accountNo && l.ifsc) || null; };
 
   // ---------------------------------------------------------------- receivables ageing and reminders
-  /** Open bills of a party as on a date, by first-in first-out: { bills: [{ vid, date, due, amount, days, overdue }], balance, advance } */
-  B.partyAgeing = function (ledgerId, asOf) {
-    const l = this.ledger(ledgerId); if (!l) throw new LedgerError('Ledger not found');
-    const credit = Math.max(0, Math.round(Number(l.creditDays || l.msmeCreditDays || 0)));
-    const open = []; let advance = 0;
-    if ((l.opening || 0) > 0) open.push({ vid: null, label: 'Opening balance', date: this.company.booksFrom, due: this.company.booksFrom, amount: l.opening });
-    else if ((l.opening || 0) < 0) advance = -l.opening;
+  /** Open bills of parties as on a date, by first-in first-out, in one pass over the vouchers. Map ledgerId -> { bills, balance, advance, overdueAmount, oldest } */
+  B.ageingOf = function (ids, asOf) {
+    const st = new Map();
+    for (const id of ids) {
+      const l = this.ledger(id); if (!l) continue;
+      const s = { ledger: l, credit: Math.max(0, Math.round(Number(l.creditDays || l.msmeCreditDays || 0))), open: [], head: 0, advance: 0 };
+      if ((l.opening || 0) > 0) s.open.push({ vid: null, label: 'Opening balance', date: this.company.booksFrom, due: this.company.booksFrom, amount: l.opening });
+      else if ((l.opening || 0) < 0) s.advance = -l.opening;
+      st.set(id, s);
+    }
     for (const v of this.sortedVouchers()) {
-      if (!this.counts(v) || v.date > asOf) continue;
-      const amt = v.entries.filter(e => e.ledgerId === ledgerId).reduce((t, e) => t + e.amount, 0);
-      if (!amt) continue;
-      if (amt > 0) {
-        let left = amt; if (advance) { const u = Math.min(advance, left); advance -= u; left -= u; }
-        if (left) open.push({ vid: v.id, label: this.voucherLabel(v), date: v.date, due: v.dueDate || addDays(v.date, credit), amount: left });
-      } else {
-        let left = -amt;
-        for (const b of open) { if (!left) break; const u = Math.min(b.amount, left); b.amount -= u; left -= u; }
-        advance += left;
+      if (v.date > asOf || !this.counts(v)) continue;
+      let sums = null;
+      for (const e of v.entries) if (st.has(e.ledgerId)) { sums = sums || new Map(); sums.set(e.ledgerId, (sums.get(e.ledgerId) || 0) + e.amount); }
+      if (!sums) continue;
+      for (const [id, amt] of sums) {
+        if (!amt) continue; const s = st.get(id);
+        if (amt > 0) {
+          let left = amt; if (s.advance) { const u = Math.min(s.advance, left); s.advance -= u; left -= u; }
+          if (left) s.open.push({ vid: v.id, label: this.voucherLabel(v), date: v.date, due: v.dueDate || addDays(v.date, s.credit), amount: left });
+        } else {
+          let left = -amt;
+          while (left && s.head < s.open.length) { const b = s.open[s.head]; const u = Math.min(b.amount, left); b.amount -= u; left -= u; if (!b.amount) s.head++; }
+          s.advance += left;
+        }
       }
     }
-    const bills = open.filter(b => b.amount > 0).map(b => Object.assign(b, { days: daysBetween(b.date, asOf), overdue: Math.max(0, daysBetween(b.due, asOf)) }));
-    const balance = bills.reduce((t, b) => t + b.amount, 0) - advance;
-    return { ledger: l, bills, balance, advance, overdueAmount: bills.filter(b => b.overdue > 0).reduce((t, b) => t + b.amount, 0), oldest: bills.length ? Math.max(...bills.map(b => b.overdue)) : 0 };
+    const out = new Map();
+    for (const [id, s] of st) {
+      const bills = s.open.slice(s.head).filter(b => b.amount > 0).map(b => Object.assign(b, { days: daysBetween(b.date, asOf), overdue: Math.max(0, daysBetween(b.due, asOf)) }));
+      const od = bills.filter(b => b.overdue > 0);
+      out.set(id, { ledger: s.ledger, bills, balance: bills.reduce((t, b) => t + b.amount, 0) - s.advance, advance: s.advance, overdueAmount: od.reduce((t, b) => t + b.amount, 0), oldest: od.length ? Math.max(...od.map(b => b.overdue)) : 0 });
+    }
+    return out;
+  };
+  B.partyAgeing = function (ledgerId, asOf) {
+    if (!this.ledger(ledgerId)) throw new LedgerError('Ledger not found');
+    return this.ageingOf([ledgerId], asOf).get(ledgerId);
   };
   B.sundryDebtors = function () { return this.d.ledgers.filter(l => l.groupId && this.isUnder(l.groupId, 'Sundry Debtors')); };
   /** Debtors with bills overdue by more than minDays as on a date, largest first. */
-  B.overdueDebtors = function (asOf, minDays) {
+  B.overdueDebtors = function (asOf, minDays, ageing) {
     const out = [];
-    for (const l of this.sundryDebtors()) {
-      const a = this.partyAgeing(l.id, asOf);
+    const all = ageing || this.ageingOf(this.sundryDebtors().map(l => l.id), asOf);
+    for (const [id, a] of all) {
+      const l = a.ledger;
       const od = a.bills.filter(b => b.overdue > (minDays || 0));
       if (!od.length || a.balance <= 0) continue;
-      const last = this.lastShare(l.id);
-      out.push({ ledgerId: l.id, name: l.name, email: l.email || '', phone: l.whatsapp || l.mobile || l.phone || '', balance: a.balance, overdue: od.reduce((t, b) => t + b.amount, 0), oldest: Math.max(...od.map(b => b.overdue)), bills: od, lastReminder: last });
+      out.push({ ledgerId: id, name: l.name, email: l.email || '', phone: l.whatsapp || l.mobile || l.phone || '', balance: a.balance, overdue: od.reduce((t, b) => t + b.amount, 0), oldest: Math.max(...od.map(b => b.overdue)), bills: od, lastReminder: this.lastShare(id) });
     }
     return out.sort((a, b) => b.overdue - a.overdue);
   };
   /** Ageing buckets for all debtors (0-30, 31-60, 61-90, over 90 days past the bill date). */
-  B.receivablesAgeing = function (asOf) {
+  B.receivablesAgeing = function (asOf, ageing) {
     const buckets = [0, 0, 0, 0]; let total = 0, overdue = 0;
-    for (const l of this.sundryDebtors()) {
-      const a = this.partyAgeing(l.id, asOf);
+    const all = ageing || this.ageingOf(this.sundryDebtors().map(l => l.id), asOf);
+    for (const a of all.values()) {
       for (const b of a.bills) { const i = b.days <= 30 ? 0 : b.days <= 60 ? 1 : b.days <= 90 ? 2 : 3; buckets[i] += b.amount; total += b.amount; if (b.overdue > 0) overdue += b.amount; }
     }
     return { buckets, total, overdue };
@@ -171,15 +186,25 @@
       return s;
     };
     const months = [];
-    for (let i = 5; i >= 0; i--) { const d = new Date(Date.UTC(+asOf.slice(0, 4), +asOf.slice(5, 7) - 1 - i, 1)); const f = d.toISOString().slice(0, 10); const e = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10); months.push({ month: f.slice(0, 7), sales: turnover(f, e < asOf ? e : asOf, 'Sales'), purchase: turnover(f, e < asOf ? e : asOf, 'Purchase') }); }
+    for (let i = 5; i >= 0; i--) { const d = new Date(Date.UTC(+asOf.slice(0, 4), +asOf.slice(5, 7) - 1 - i, 1)); months.push({ month: d.toISOString().slice(0, 7), sales: 0, purchase: 0 }); }
+    const m0 = months[0].month + '-01';
+    const isS = new Map(), isP = new Map();
+    for (const l of this.d.ledgers) { if (l.groupId && this.isUnder(l.groupId, 'Sales Accounts')) isS.set(l.id, 1); if (l.groupId && this.isUnder(l.groupId, 'Purchase Accounts')) isP.set(l.id, 1); }
+    for (const v of this.d.vouchers) {
+      if (v.date < m0 || v.date > asOf || !this.counts(v)) continue;
+      const t = this.vtype(v.typeId); if (!t || (t.base !== 'Sales' && t.base !== 'Purchase')) continue;
+      const m = months.find(x => x.month === v.date.slice(0, 7)); if (!m) continue;
+      for (const e of v.entries) { if (t.base === 'Sales' && isS.has(e.ledgerId)) m.sales -= e.amount; else if (t.base === 'Purchase' && isP.has(e.ledgerId)) m.purchase += e.amount; }
+    }
     let pl = null; try { pl = this.profitLoss(fy, asOf); } catch (e) { /* ignore */ }
-    const ageing = this.receivablesAgeing(asOf);
+    const aged = this.ageingOf(this.sundryDebtors().map(l => l.id), asOf);
+    const ageing = this.receivablesAgeing(asOf, aged);
     const today = this.d.vouchers.filter(v => v.date === asOf && !v.cancelled).length;
     let stock = null; if (this.d.features.maintainInventory && this.stockAt && this.d.items.length) { try { stock = this.stockAt(asOf); } catch (e) { stock = null; } }
     let lowStock = 0; if (stock !== null && this.reorderStatus) { try { lowStock = this.reorderStatus(asOf).filter(r => r.short > 0).length; } catch (e) { lowStock = 0; } }
     return { asOf, fyFrom: fy, cash, bank, cashTotal: cash.reduce((t, x) => t + x.amount, 0), bankTotal: bank.reduce((t, x) => t + x.amount, 0), receivable, payable,
       salesMonth: turnover(mFrom, asOf, 'Sales'), salesPrevMonth: turnover(pFrom, pTo, 'Sales'), purchaseMonth: turnover(mFrom, asOf, 'Purchase'), salesYear: turnover(fy, asOf, 'Sales'),
-      netProfit: pl ? pl.netProfit : 0, grossProfit: pl ? pl.grossProfit : 0, gstNet: gstOut - gstIn, tdsPayable: tdsPay, ageing, topOverdue: this.overdueDebtors(asOf).slice(0, 5),
+      netProfit: pl ? pl.netProfit : 0, grossProfit: pl ? pl.grossProfit : 0, gstNet: gstOut - gstIn, tdsPayable: tdsPay, ageing, topOverdue: this.overdueDebtors(asOf, 0, aged).slice(0, 5),
       months, vouchersToday: today, stock, lowStock };
   };
 

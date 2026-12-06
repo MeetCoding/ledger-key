@@ -468,10 +468,19 @@ const App = {
     if (entry.remote) { const c = entry.remote; return c.client.settle(c).catch(() => null); } // the server saves
     if (entry.group) return Promise.resolve();                                                   // consolidated view: nothing to save
     const { id, books } = entry;
-    books.sealLog();
-    const json = JSON.stringify(books.d);
-    this.saving = this.saving.then(async () => Store.save(id, entry.vk ? await LK.encryptCompany(json, entry.vk) : json)).catch(e => Toast.show('Could not save data: ' + e.message, true));
-    return this.saving;
+    // Saves are queued one after another; requests that arrive while a save is waiting share it, so a burst of
+    // changes on a large company is written once (the snapshot is taken when the write starts, not when asked).
+    entry._dirty = true;
+    if (entry._pending) return entry._pending;
+    entry._pending = this.saving = this.saving.then(async () => {
+      entry._pending = null;
+      if (!entry._dirty) return;
+      entry._dirty = false;
+      books.sealLog();
+      const json = JSON.stringify(books.d);
+      await Store.save(id, entry.vk ? await LK.encryptCompany(json, entry.vk) : json);
+    }).catch(e => Toast.show('Could not save data: ' + e.message, true));
+    return entry._pending;
   },
   /** A change arrived from another user (server mode): refresh what is on screen. */
   onRemoteChange(e) {
@@ -515,7 +524,7 @@ function isReserved(k) {
 document.addEventListener('mousedown', () => { App.lastActivity = Date.now(); }, true);
 document.addEventListener('keydown', e => {
   App.lastActivity = Date.now();
-  const k = keyName(e);
+  const k = typeof Keymap !== 'undefined' ? Keymap.translate(keyName(e)) : keyName(e);
   if (k === 'Alt' || k === 'Control' || k === 'Shift' || k === 'Meta') { if (k === 'Alt') e.preventDefault(); return; }
   try {
     const o = Overlay.top();
