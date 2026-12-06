@@ -1,0 +1,54 @@
+/* Storage: Electron host (files in Documents/LedgerKey/Data) or browser localStorage fallback (used by tests). */
+(function () {
+  'use strict';
+  const host = window.lkHost;
+
+  const browserStore = {
+    kind: 'browser',
+    async list() {
+      const out = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k.startsWith('lk:company:')) continue;
+        try { const d = JSON.parse(localStorage.getItem(k)); out.push({ id: k.slice(11), name: d.company.name, fyStart: d.company.fyStart }); } catch (e) { /* skip */ }
+      }
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async load(id) { const s = localStorage.getItem('lk:company:' + id); if (!s) throw new Error('Company not found'); return s; },
+    async save(id, json) { localStorage.setItem('lk:company:' + id, json); return true; },
+    async remove(id) { localStorage.removeItem('lk:company:' + id); return true; },
+    async dataDir() { return 'Browser storage'; },
+    async getSettings() { try { return JSON.parse(localStorage.getItem('lk:settings') || '{}'); } catch (e) { return {}; } },
+    async setSettings(o) { localStorage.setItem('lk:settings', JSON.stringify(o)); return true; },
+    async saveFile(opts) {
+      const blob = new Blob([opts.content], { type: 'application/octet-stream' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = opts.defaultName; a.click();
+      window.__lastSaved = opts; // inspected by e2e tests
+      return opts.defaultName;
+    },
+    async saveToFolder(opts) { return this.saveFile({ defaultName: opts.fileName, content: opts.content }); },
+    async openFile(opts) {
+      if (window.__nextOpenFile) { const f = window.__nextOpenFile; window.__nextOpenFile = null; return f; } // e2e hook
+      return new Promise(res => {
+        const inp = document.createElement('input'); inp.type = 'file';
+        if (opts.filters && opts.filters[0]) inp.accept = opts.filters[0].extensions.map(e => '.' + e).join(',');
+        inp.onchange = async () => { const f = inp.files[0]; if (!f) return res(null); res({ name: f.name, content: await f.text() }); };
+        inp.click();
+      });
+    },
+    async printPdf() { window.print(); return 'print'; },
+    async print() { window.print(); return true; },
+    async quit() { window.__quit = true; return true; },
+    async zoom(d) { const z = Math.min(2, Math.max(0.6, (parseFloat(document.body.style.zoom) || 1) + d)); document.body.style.zoom = d === 0 ? 1 : z; return z; },
+    async openPath() { return ''; },
+    async info() { return { version: '0.4.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage' }; }
+  };
+
+  function desktopStore() {
+    const s = { kind: 'desktop' };
+    ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info']
+      .forEach(k => { s[k] = (...a) => host[k](...a); });
+    return s;
+  }
+  window.Store = host ? desktopStore() : browserStore;
+})();

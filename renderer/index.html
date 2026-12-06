@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; script-src 'self'">
+<title>LedgerKey</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="print-head"></div>
+<div id="app">
+  <header id="titlebar">
+    <div class="brand"><span class="logo">LK</span><span class="name">LedgerKey</span><span class="ed">Accounting · v0.4 preview</span></div>
+    <div class="tb-right"><span id="tb-company"></span><span id="tb-date"></span></div>
+  </header>
+  <nav id="topmenu"></nav>
+  <div id="crumb"><span id="crumb-title"></span><span id="crumb-company"></span><span id="crumb-close" title="Close (Esc)">Esc ×</span></div>
+  <div id="main">
+    <main id="work"></main>
+    <aside id="rightbar"></aside>
+  </div>
+  <footer id="bottombar"></footer>
+  <div id="calc" class="hidden">
+    <div class="calc-head">Calculator <span class="muted">(Ctrl+N to close · Enter to calculate)</span></div>
+    <div id="calc-history"></div>
+    <div class="calc-line"><span>&gt;</span><input id="calc-input" autocomplete="off" spellcheck="false"></div>
+  </div>
+</div>
+<div id="overlays"></div>
+<div id="toast" class="hidden"></div>
+<script src="core.js"></script>
+<script src="store.js"></script>
+<script src="ui-base.js"></script>
+<script src="ui-forms.js"></script>
+<script src="ui-reports.js"></script>
+<script src="ui-voucher.js"></script>
+<script src="ui-screens.js"></script>
+</body>
+</html>

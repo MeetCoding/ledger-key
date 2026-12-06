@@ -1,0 +1,25 @@
+// Windows build without Wine: package with electron-builder, stamp icon + version info with resedit, then make portable exe and installer.
+import { execSync } from 'child_process';
+import fs from 'fs';
+import * as ResEdit from 'resedit';
+const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const run = c => execSync(c, { stdio: 'inherit' });
+fs.rmSync('dist', { recursive: true, force: true });
+run('npx electron-builder --win dir --x64');
+const exePath = 'dist/win-unpacked/LedgerKey.exe';
+const exe = ResEdit.NtExecutable.from(fs.readFileSync(exePath), { ignoreCert: true });
+const res = ResEdit.NtExecutableResource.from(exe);
+const ico = ResEdit.Data.IconFile.from(fs.readFileSync('build/icon.ico'));
+const groups = ResEdit.Resource.IconGroupEntry.fromEntries(res.entries);
+const gid = groups.length ? groups[0].id : 1, lang = groups.length ? groups[0].lang : 1033;
+ResEdit.Resource.IconGroupEntry.replaceIconsForResource(res.entries, gid, lang, ico.icons.map(i => i.data));
+const vi = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0] || ResEdit.Resource.VersionInfo.createEmpty();
+const [a, b, c] = pkg.version.split('.').map(Number);
+vi.setFileVersion(a, b, c, 0, 1033); vi.setProductVersion(a, b, c, 0, 1033);
+vi.setStringValues({ lang: 1033, codepage: 1200 }, { ProductName: 'LedgerKey', FileDescription: 'LedgerKey accounting', CompanyName: 'LedgerKey', OriginalFilename: 'LedgerKey.exe', InternalName: 'LedgerKey', LegalCopyright: 'LedgerKey', ProductVersion: pkg.version, FileVersion: pkg.version });
+vi.outputToResourceEntries(res.entries);
+res.outputResource(exe);
+fs.writeFileSync(exePath, Buffer.from(exe.generate()));
+console.log('Stamped icon and version info on', exePath);
+run('npx electron-builder --win portable --x64 --prepackaged dist/win-unpacked');
+for (const f of fs.readdirSync('dist')) if (f.endsWith('.7z') || f === 'builder-debug.yml') fs.rmSync('dist/' + f);

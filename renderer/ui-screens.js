@@ -1,0 +1,576 @@
+/* Screens: start, Gateway, company, masters, features, menus, Go To, actions; and app boot. */
+'use strict';
+
+const OFF = { inventory: 'Inventory arrives in v0.5', banking: 'Bank reconciliation arrives in v0.9', gst: 'GST arrives in v0.6', online: 'Online services arrive in v0.8', share: 'E-mail and WhatsApp sharing arrive in v0.9', payroll: 'Payroll arrives in v1.1', currency: 'Multiple currencies arrive in a later release' };
+const INDIAN_STATES = ['Andaman & Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra & Nagar Haveli and Daman & Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Not Applicable'];
+const stateList = () => ({ title: 'List of States', items: INDIAN_STATES.map(s => ({ label: s })) });
+
+/* ---------------------------------------------------------------- start (no company loaded) */
+class StartScreen extends MenuScreen {
+  constructor() {
+    super('Company', {
+      menuTitle: 'Company',
+      info: () => {
+        const box = h('div');
+        box.appendChild(h('div', { class: 'sect' }, h('div', { class: 'big', text: 'Welcome to LedgerKey' }),
+          h('div', { class: 'muted', text: 'Keyboard-first accounting. Every screen works without a mouse; press F1 for the shortcut list.' })));
+        const t = h('table'); t.appendChild(h('tr', null, h('th', { text: 'Companies in data folder' }), h('th', { text: 'Financial year from' })));
+        for (const c of (this.list || [])) t.appendChild(h('tr', null, h('td', { text: c.name }), h('td', { text: c.fyStart ? LK.fmtDateLong(c.fyStart) : '' })));
+        if (!(this.list || []).length) t.appendChild(h('tr', null, h('td', { class: 'muted', text: 'No companies yet. Press C to create one.' }), h('td')));
+        box.appendChild(h('div', { class: 'sect' }, t));
+        box.appendChild(h('div', { class: 'muted', text: 'Data folder: ' + (this.dataDir || '') }));
+        return box;
+      },
+      sections: () => [{ items: [
+        { label: 'Select Company', mn: 'S', run: () => Actions.selectCompany(), off: !(this.list || []).length, offMsg: 'No companies yet. Create one first.' },
+        { label: 'Create Company', mn: 'C', run: () => Actions.createCompany() },
+        { label: 'Restore Backup', mn: 'R', run: () => Actions.restore() },
+        { label: 'Keyboard Shortcuts', mn: 'K', run: () => Actions.help() }
+      ] }, { gap: true, items: [{ label: 'Quit', mn: 'Q', run: () => App.quitPrompt() }] }]
+    });
+  }
+  async show() { this.list = await Store.list(); this.dataDir = await Store.dataDir(); super.show(); }
+}
+
+/* ---------------------------------------------------------------- Gateway */
+class GatewayScreen extends MenuScreen {
+  constructor() {
+    super('Gateway of LedgerKey', {
+      menuTitle: 'Gateway of LedgerKey',
+      info: () => {
+        const b = App.books; const p = App.period();
+        const box = h('div');
+        const t1 = h('table', null, h('tr', null, h('th', { text: 'Current Period' }), h('th', { text: 'Current Date' })),
+          h('tr', null, h('td', { class: 'big', text: LK.fmtDateLong(p.from) + ' to ' + LK.fmtDateLong(p.to) }), h('td', { class: 'big', text: LK.weekday(App.date()) + ', ' + LK.fmtDateLong(App.date()) })));
+        const t2 = h('table', null, h('tr', null, h('th', { text: 'Name of Company' }), h('th', { text: 'Date of Last Entry' })));
+        for (const c of App.loaded) {
+          const last = c.books.lastEntryDate();
+          t2.appendChild(h('tr', null, h('td', { class: c === App.co ? 'big' : '' , text: c.books.company.name + (c === App.co ? '' : '') }), h('td', { text: last ? LK.fmtDateLong(last) : 'No Vouchers Entered' })));
+        }
+        box.appendChild(h('div', { class: 'sect' }, t1)); box.appendChild(h('div', { class: 'sect' }, t2));
+        const n = b.d.vouchers.length, nl = b.d.ledgers.length;
+        box.appendChild(h('div', { class: 'muted', text: nl + ' ledgers · ' + n + ' vouchers · ' + b.d.groups.length + ' groups' }));
+        return box;
+      },
+      sections: () => [
+        { header: 'Masters', items: [{ label: 'Create', mn: 'C', run: () => App.push(mastersMenu('create')) }, { label: 'Alter', mn: 'A', run: () => App.push(mastersMenu('alter')) }, { label: 'Chart of Accounts', mn: 'H', run: () => App.push(chartMenu()) }] },
+        { header: 'Transactions', items: [{ label: 'Vouchers', mn: 'V', run: () => Actions.newVoucher() }, { label: 'Day Book', mn: 'K', run: () => App.push(Reports.dayBook()) }] },
+        { header: 'Utilities', items: [{ label: 'Banking', mn: 'N', off: true, offMsg: OFF.banking }] },
+        { header: 'Reports', items: [{ label: 'Balance Sheet', mn: 'B', run: () => App.push(Reports.balanceSheet()) }, { label: 'Profit & Loss A/c', mn: 'P', run: () => App.push(Reports.profitLoss()) },
+          { label: 'Stock Summary', mn: 'S', off: true, offMsg: OFF.inventory }, { label: 'Ratio Analysis', mn: 'R', run: () => App.push(Reports.ratios()) }] },
+        { gap: true, items: [{ label: 'Display More Reports', mn: 'D', run: () => App.push(moreReportsMenu()) }, { label: 'Dashboard', mn: 'G', off: true, offMsg: 'Dashboard arrives in v0.9' }] },
+        { gap: true, items: [{ label: 'Quit', mn: 'Q', run: () => App.quitPrompt() }] }
+      ]
+    });
+  }
+  buttons() {
+    return [{ key: 'F2', label: 'Date', run: () => Actions.changeDate() }, { key: 'Alt+F2', label: 'Period', run: () => Actions.changePeriod() }];
+  }
+  bottom() { return [{ key: 'Enter', label: 'Select', run: () => this.activate(this.items[this.sel]) }]; }
+}
+
+function mastersMenu(mode) {
+  const create = mode === 'create';
+  return new MenuScreen(create ? 'Master Creation' : 'Master Alteration', {
+    menuTitle: 'List of Masters',
+    sections: () => [
+      { header: 'Accounting Masters', items: [
+        { label: 'Group', mn: 'G', run: () => create ? Actions.createGroup() : Actions.chooseGroup('Alter Group').then(g => g && Actions.alterGroup(g.id)) },
+        { label: 'Ledger', mn: 'L', run: () => create ? Actions.createLedger() : Actions.chooseLedger('Alter Ledger').then(l => l && Actions.alterLedger(l.id)) },
+        { label: 'Currency', mn: 'U', off: true, offMsg: OFF.currency },
+        { label: 'Voucher Type', mn: 'V', run: () => create ? Actions.createVoucherType() : Actions.chooseVoucherType().then(t => t && Actions.alterVoucherType(t.id)) }] },
+      { header: 'Inventory Masters', items: ['Stock Group', 'Stock Category', 'Stock Item', 'Unit', 'Godown'].map(l => ({ label: l, off: true, offMsg: OFF.inventory })) },
+      { header: 'Statutory Masters', items: [{ label: 'GST Registration', off: true, offMsg: OFF.gst }, { label: 'GST Classification', off: true, offMsg: OFF.gst }] }
+    ]
+  });
+}
+function chartMenu() {
+  return new MenuScreen('Chart of Accounts', { menuTitle: 'Chart of Accounts', sections: () => [{ items: [
+    { label: 'Groups and Ledgers', mn: 'G', run: () => App.push(Reports.chartGroups()) },
+    { label: 'Voucher Types', mn: 'V', run: () => App.push(Reports.chartVoucherTypes()) },
+    { label: 'Stock Items', mn: 'S', off: true, offMsg: OFF.inventory }] }] });
+}
+function moreReportsMenu() {
+  return new MenuScreen('Display More Reports', { menuTitle: 'Display More Reports', sections: () => [
+    { header: 'Accounting', items: [
+      { label: 'Trial Balance', mn: 'T', run: () => App.push(Reports.trialBalance()) },
+      { label: 'Day Book', mn: 'D', run: () => App.push(Reports.dayBook()) },
+      { label: 'Cash Flow', mn: 'C', off: true, offMsg: 'Cash Flow arrives in v0.4.x' },
+      { label: 'Account Books', mn: 'A', run: () => App.push(accountBooksMenu()) },
+      { label: 'Statements of Accounts', mn: 'S', run: () => App.push(statementsMenu()) },
+      { label: 'Exception Reports', mn: 'E', run: () => App.push(exceptionMenu()) },
+      { label: 'Edit Log', mn: 'L', run: () => App.push(Reports.editLog()) }] },
+    { header: 'Inventory', items: [{ label: 'Inventory Books', off: true, offMsg: OFF.inventory }, { label: 'Statements of Inventory', off: true, offMsg: OFF.inventory }] },
+    { header: 'Statutory', items: [{ label: 'GST Reports', off: true, offMsg: OFF.gst }, { label: 'TDS Reports', off: true, offMsg: 'TDS arrives in v0.9' }] }
+  ] });
+}
+function accountBooksMenu() {
+  const reg = (label, mn, base) => ({ label, mn, run: () => App.push(Reports.register(base)) });
+  return new MenuScreen('Account Books', { menuTitle: 'Account Books', sections: () => [{ items: [
+    { label: 'Cash/Bank Book(s)', mn: 'C', run: () => Actions.cashBank() },
+    { label: 'Ledger', mn: 'L', run: () => Actions.chooseLedger('Select Ledger').then(l => l && App.push(Reports.ledger(l.id))) },
+    { label: 'Group Summary', mn: 'G', run: () => Actions.chooseGroup('Select Group').then(g => g && App.push(Reports.groupSummary(g.id))) },
+    reg('Sales Register', 'S', 'Sales'), reg('Purchase Register', 'P', 'Purchase'), reg('Journal Register', 'J', 'Journal'),
+    reg('Payment Register', 'Y', 'Payment'), reg('Receipt Register', 'R', 'Receipt'), reg('Contra Register', 'O', 'Contra'),
+    reg('Debit Note Register', 'B', 'Debit Note'), reg('Credit Note Register', 'E', 'Credit Note')] }] });
+}
+function statementsMenu() {
+  const gs = (label, mn, g) => ({ label, mn, run: () => { const x = App.books.groupByName(g); App.push(Reports.groupSummary(x.id, null, label)); } });
+  return new MenuScreen('Statements of Accounts', { menuTitle: 'Statements of Accounts', sections: () => [{ items: [
+    gs('Receivables (Sundry Debtors)', 'R', 'Sundry Debtors'), gs('Payables (Sundry Creditors)', 'P', 'Sundry Creditors'),
+    { label: 'Bill-wise Outstandings', mn: 'B', off: true, offMsg: 'Bill-wise details arrive in v0.4.x' }] }] });
+}
+function exceptionMenu() {
+  return new MenuScreen('Exception Reports', { menuTitle: 'Exception Reports', sections: () => [{ items: [
+    { label: 'Optional Vouchers', mn: 'O', run: () => App.push(Reports.dayBook({ title: 'Optional Vouchers', filter: { optionalOnly: true }, period: Object.assign({}, App.period()) })) },
+    { label: 'Negative Ledgers', mn: 'N', run: () => App.push(negativeLedgers()) }] }] });
+}
+function negativeLedgers() {
+  return new ReportScreen('Negative Ledgers', {
+    periodMode: 'asOn', detailable: false, sub: () => 'Ledgers whose balance is opposite to the nature of their group',
+    build: rs => {
+      const b = App.books; const bal = b.balances(rs.period.from, rs.period.to); const rows = [];
+      for (const x of bal.values()) {
+        const n = b.natureOfLedger(x.ledger); if (!x.closing || x.ledger.isPnL) continue;
+        const neg = ((n === 'A' || n === 'E') && x.closing < 0) || ((n === 'L' || n === 'I') && x.closing > 0);
+        if (neg) rows.push({ key: 'l' + x.ledger.id, cells: [x.ledger.name, (b.group(x.ledger.groupId) || {}).name || '', R.drcr(x.closing)], drill: () => App.push(Reports.ledger(x.ledger.id, rs.period)) });
+      }
+      return { type: 'table', columns: [{ label: 'Ledger' }, { label: 'Group', w: '220px' }, { label: 'Closing Balance', cls: 'amt', w: '170px' }], rows, empty: 'No negative ledgers.' };
+    }
+  });
+}
+
+/* ---------------------------------------------------------------- forms */
+function companyForm(existing) {
+  const c = existing ? App.books.company : null;
+  const fyDefault = (() => { const t = LK.todayISO(); const y = +t.slice(0, 4); return t.slice(5) >= '04-01' ? y + '-04-01' : (y - 1) + '-04-01'; })();
+  return new FormScreen(existing ? 'Company Alteration' : 'Company Creation', {
+    heading: existing ? 'Company Alteration' : 'Company Creation', kind: 'company', labelWidth: '210px',
+    values: c ? Object.assign({}, c) : { country: 'India', fyStart: fyDefault, booksFrom: fyDefault, currencySymbol: '₹', currencyName: 'INR' },
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, onInput: f => { if (!existing && !f.mailTouched) f.inputs.mailingName.value = f.values.mailingName = f.inputs.name.value; } },
+      { key: 'mailingName', label: 'Mailing name', type: 'text', onInput: f => { f.mailTouched = true; } },
+      { key: 'address', label: 'Address', type: 'text' },
+      { key: 'state', label: 'State', type: 'select', list: stateList },
+      { key: 'country', label: 'Country', type: 'text' },
+      { key: 'pincode', label: 'Pincode', type: 'text', cls: 'short' },
+      { key: 'phone', label: 'Telephone', type: 'text', cls: 'short' },
+      { key: 'mobile', label: 'Mobile', type: 'text', cls: 'short' },
+      { key: 'email', label: 'E-mail', type: 'text' },
+      { key: 'website', label: 'Website', type: 'text' },
+      { key: 'fyStart', label: 'Financial year beginning from', type: 'date', col: 'right', sect: 'Books and Financial Year Details', required: true, cls: 'short',
+        onChange: f => { if (!existing && f.values.fyStart) { f.values.booksFrom = f.values.fyStart; f.inputs.booksFrom.value = LK.fmtDateLong(f.values.fyStart); } } },
+      { key: 'booksFrom', label: 'Books beginning from', type: 'date', col: 'right', required: true, cls: 'short' },
+      { key: 'currencySymbol', label: 'Base currency symbol', type: 'text', col: 'right', sect: 'Base Currency Information', cls: 'tiny' },
+      { key: 'currencyName', label: 'Formal name', type: 'text', col: 'right', cls: 'short' }
+    ],
+    onAccept: async v => {
+      if (!v.name) throw new Error('Name cannot be empty');
+      if (v.booksFrom < v.fyStart) throw new Error('Books beginning date cannot be before the financial year beginning date');
+      if (existing) {
+        const b = App.books;
+        const first = b.sortedVouchers()[0];
+        if (first && v.booksFrom > first.date) throw new Error('Books beginning date cannot be after the first voucher (' + LK.fmtDateLong(first.date) + ')');
+        Object.assign(b.company, { name: v.name, mailingName: v.mailingName, address: v.address, state: v.state, country: v.country, pincode: v.pincode, phone: v.phone, mobile: v.mobile,
+          email: v.email, website: v.website, fyStart: v.fyStart, booksFrom: v.booksFrom, currencySymbol: v.currencySymbol, currencyName: v.currencyName });
+        b.log('Altered', 'Company', '', v.name);
+        App.co.period = App.fyPeriod(b, App.date());
+        await App.persist(); Toast.show('Company altered');
+        return null;
+      }
+      const list = await Store.list();
+      if (list.some(x => LK.norm(x.name) === LK.norm(v.name))) throw new Error('Duplicate entry: a company named "' + v.name + '" already exists');
+      const id = (v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'company') + '-' + Date.now().toString(36);
+      const data = LK.newCompanyData(v);
+      await Store.save(id, JSON.stringify(data));
+      return id;
+    },
+    after: async id => {
+      if (!existing) { await App.openCompany(id); Toast.show('Company created. Press C to create ledgers or V to enter vouchers.'); }
+      else { App.pop(); }
+    }
+  });
+}
+
+function ledgerForm(id, opts) {
+  opts = opts || {};
+  const b = App.books; const l = id ? b.ledger(id) : null;
+  const groupName = gname => b.groupByName(gname || '');
+  const natOf = v => { const g = groupName(v.group); return g ? b.natureOfGroup(g.id) : null; };
+  const isBank = v => { const g = groupName(v.group); return !!g && (b.isUnder(g.id, 'Bank Accounts') || b.isUnder(g.id, 'Bank OD A/c')); };
+  const isParty = v => { const g = groupName(v.group); return !!g && (b.isUnder(g.id, 'Sundry Debtors') || b.isUnder(g.id, 'Sundry Creditors')); };
+  const revenue = v => { const n = natOf(v); return n === 'I' || n === 'E'; };
+  const values = l ? Object.assign({}, l, { group: l.isPnL ? 'Primary' : b.group(l.groupId).name, openingAmt: Math.abs(l.opening || 0), openingSide: (l.opening || 0) < 0 ? 'Cr' : 'Dr' })
+    : { name: opts.name || '', group: opts.groupName || '', openingSide: 'Dr', country: 'India' };
+  if (!l && opts.groupName) { const n = natOf(values); values.openingSide = n === 'L' ? 'Cr' : 'Dr'; }
+  const groups = () => ({ title: 'List of Groups', createLabel: 'Group',
+    items: b.d.groups.slice().sort((x, y) => x.name.localeCompare(y.name)).map(g => ({ label: g.name, alias: g.alias, sub: g.parentId ? b.group(g.parentId).name : 'Primary' })) });
+  const form = new FormScreen(l ? 'Ledger Alteration' : 'Ledger Creation', {
+    heading: l ? 'Ledger Alteration' : 'Ledger Creation', kind: 'ledger',
+    values,
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true, readonly: l && l.predefined && l.isPnL },
+      { key: 'alias', label: '(alias)', type: 'text' },
+      { key: 'group', label: 'Under', type: 'select', required: true, list: groups, readonly: l && l.isPnL,
+        onChange: f => { if (!l) { const n = natOf(f.values); f.values.openingSide = n === 'L' ? 'Cr' : 'Dr'; f.inputs.openingSide.value = f.values.openingSide; } } },
+      { key: 'bankName', label: 'Bank name', type: 'text', sect: 'Bank Account Details', visible: isBank },
+      { key: 'accountNo', label: 'A/c No.', type: 'text', visible: isBank, cls: 'short' },
+      { key: 'ifsc', label: 'IFS Code', type: 'text', visible: isBank, cls: 'short' },
+      { key: 'mailingName', label: 'Name', type: 'text', col: 'right', sect: 'Mailing Details', visible: v => !revenue(v) },
+      { key: 'address', label: 'Address', type: 'text', col: 'right', visible: v => !revenue(v) },
+      { key: 'state', label: 'State', type: 'select', col: 'right', list: stateList, visible: v => !revenue(v) },
+      { key: 'country', label: 'Country', type: 'text', col: 'right', visible: v => !revenue(v) },
+      { key: 'pincode', label: 'Pincode', type: 'text', col: 'right', cls: 'short', visible: v => !revenue(v) },
+      { key: 'pan', label: 'PAN/IT No.', type: 'text', col: 'right', sect: 'Tax Registration Details', cls: 'short', visible: isParty },
+      { key: 'regType', label: 'Registration type', type: 'select', col: 'right', visible: isParty,
+        list: () => ({ title: 'Registration Types', items: ['Regular', 'Composition', 'Consumer', 'Unregistered', 'Unknown'].map(x => ({ label: x })) }) },
+      { key: 'gstin', label: 'GSTIN/UIN', type: 'text', col: 'right', cls: 'short', visible: isParty },
+      { key: 'openingAmt', label: 'Opening Balance (on ' + LK.fmtDateLong(b.company.booksFrom) + ')', type: 'amount', col: 'bottom', cls: 'short', visible: v => !revenue(v) },
+      { key: 'openingSide', label: '', type: 'drcr', inline: true, cls: 'tiny', visible: v => !revenue(v) }
+    ],
+    onAccept: v => {
+      const g = v.group === 'Primary' ? null : b.groupByName(v.group);
+      if (!g && !(l && l.isPnL)) throw new Error('Select a group for the ledger');
+      if (v.gstin && !/^[0-9]{2}[A-Z0-9]{13}$/i.test(v.gstin)) throw new Error('GSTIN must be 15 characters (e.g. 24ABCDE1234F1Z5)');
+      const opening = (v.openingSide === 'Cr' ? -1 : 1) * (v.openingAmt || 0);
+      const f = { name: v.name, alias: v.alias, mailingName: v.mailingName, address: v.address, state: v.state, country: v.country, pincode: v.pincode,
+        pan: v.pan, regType: v.regType, gstin: (v.gstin || '').toUpperCase(), bankName: v.bankName, accountNo: v.accountNo, ifsc: v.ifsc, opening };
+      if (g) f.groupId = g.id;
+      const res = l ? b.alterLedger(l.id, f) : b.createLedger(f);
+      App.persist();
+      Toast.show((l ? 'Ledger altered: ' : 'Ledger created: ') + res.name);
+      return res;
+    },
+    after: res => {
+      if (opts.onCreated) { opts.onCreated(res); App.pop(); return; }
+      if (l) { App.pop(); return; }
+      App.replace(ledgerForm(null, { groupName: res.groupId ? b.group(res.groupId).name : '' })); // Tally keeps you in creation mode
+    },
+    onDelete: l && !l.predefined ? () => { b.deleteLedger(l.id); App.persist(); Toast.show('Ledger deleted'); } : null
+  });
+  // Alt+C in "Under" creates a group and selects it on return
+  form.cfg.fields.find(f => f.key === 'group').list = () => Object.assign(groups(), { onCreate: typed => Actions.createGroup({ name: typed, onCreated: g => { form.pendingSelect = { key: 'group', label: g.name }; } }) });
+  return form;
+}
+
+function groupForm(id, opts) {
+  opts = opts || {};
+  const b = App.books; const g = id ? b.group(id) : null;
+  const natureNames = { A: 'Assets', L: 'Liabilities', I: 'Income', E: 'Expenses' };
+  const fromNature = n => Object.keys(natureNames).find(k => natureNames[k] === n);
+  const values = g ? { name: g.name, alias: g.alias, under: g.parentId ? b.group(g.parentId).name : 'Primary', nature: g.nature ? natureNames[g.nature] : '', affectsGP: g.affectsGP ? 'Yes' : 'No' }
+    : { name: opts.name || '', under: opts.parentName || '', nature: '', affectsGP: 'No' };
+  const exclude = g ? b.groupsUnder(g.id) : new Set();
+  return new FormScreen(g ? 'Group Alteration' : 'Group Creation', {
+    heading: g ? 'Group Alteration' : 'Group Creation', kind: 'group', values,
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true },
+      { key: 'alias', label: '(alias)', type: 'text' },
+      { key: 'under', label: 'Under', type: 'select', required: true, readonly: g && g.predefined,
+        list: () => ({ title: 'List of Groups', items: [{ label: 'Primary', sub: 'top level' }].concat(b.d.groups.filter(x => !exclude.has(x.id)).sort((x, y) => x.name.localeCompare(y.name)).map(x => ({ label: x.name, sub: x.parentId ? b.group(x.parentId).name : 'Primary' }))) }) },
+      { key: 'nature', label: 'Nature of group', type: 'select', required: true, readonly: g && g.predefined, visible: v => v.under === 'Primary',
+        list: () => ({ title: 'Nature of Group', items: ['Assets', 'Expenses', 'Income', 'Liabilities'].map(x => ({ label: x })) }) },
+      { key: 'affectsGP', label: 'Does it affect gross profit', type: 'yesno', readonly: g && g.predefined, visible: v => v.under === 'Primary' && (v.nature === 'Income' || v.nature === 'Expenses') }
+    ],
+    onAccept: v => {
+      const parent = v.under === 'Primary' ? null : b.groupByName(v.under);
+      if (v.under !== 'Primary' && !parent) throw new Error('Select the parent group');
+      const f = { name: v.name, alias: v.alias, parentId: parent ? parent.id : null, nature: fromNature(v.nature), affectsGP: v.affectsGP };
+      const res = g ? b.alterGroup(g.id, g.predefined ? { name: v.name, alias: v.alias } : f) : b.createGroup(f);
+      App.persist(); Toast.show((g ? 'Group altered: ' : 'Group created: ') + res.name);
+      return res;
+    },
+    after: res => { if (opts.onCreated) opts.onCreated(res); App.pop(); },
+    onDelete: g && !g.predefined ? () => { b.deleteGroup(g.id); App.persist(); Toast.show('Group deleted'); } : null
+  });
+}
+
+function voucherTypeForm(id) {
+  const b = App.books; const t = id ? b.vtype(id) : null;
+  return new FormScreen(t ? 'Voucher Type Alteration' : 'Voucher Type Creation', {
+    heading: t ? 'Voucher Type Alteration' : 'Voucher Type Creation', kind: 'voucher type',
+    values: t ? { name: t.name, base: t.base, abbr: t.abbr } : {},
+    fields: [
+      { key: 'name', label: 'Name', type: 'text', required: true },
+      { key: 'base', label: 'Select type of voucher', type: 'select', required: true, readonly: t && t.predefined, list: () => ({ title: 'Types of Voucher', items: LK.VOUCHER_BASES.map(x => ({ label: x.name })) }) },
+      { key: 'abbr', label: 'Abbreviation', type: 'text', cls: 'short' },
+      { key: 'numbering', label: 'Method of voucher numbering', type: 'text', readonly: true, default: 'Automatic' }
+    ],
+    onAccept: v => {
+      const res = t ? b.alterVoucherType(t.id, { name: v.name, abbr: v.abbr, base: v.base }) : b.createVoucherType({ name: v.name, base: v.base, abbr: v.abbr });
+      App.persist(); Toast.show((t ? 'Voucher type altered: ' : 'Voucher type created: ') + res.name);
+      return res;
+    },
+    onDelete: t && !t.predefined ? () => { b.deleteVoucherType(t.id); App.persist(); } : null
+  });
+}
+
+function featuresForm() {
+  const b = App.books; const f = b.d.features;
+  return new FormScreen('Company Features', {
+    heading: 'Company Features', subtitle: b.company.name, labelWidth: '330px',
+    values: { warnNegativeCash: f.warnNegativeCash ? 'Yes' : 'No', showCurBal: f.showCurBal ? 'Yes' : 'No', doubleEntryDefault: f.doubleEntryDefault ? 'Yes' : 'No' },
+    fields: [
+      { key: 'warnNegativeCash', label: 'Warn when cash balance goes negative', type: 'yesno', sect: 'Accounting' },
+      { key: 'showCurBal', label: 'Show current balances during voucher entry', type: 'yesno' },
+      { key: 'doubleEntryDefault', label: 'Use double entry (Dr/Cr) for all voucher types', type: 'yesno' },
+      { key: 'billwise', label: 'Maintain bill-wise details', type: 'text', readonly: true, default: 'Coming in v0.4.x', col: 'right', sect: 'Coming in later releases' },
+      { key: 'costcentres', label: 'Enable cost centres', type: 'text', readonly: true, default: 'Coming in v0.4.x', col: 'right' },
+      { key: 'inventory', label: 'Maintain inventory', type: 'text', readonly: true, default: OFF.inventory, col: 'right' },
+      { key: 'gst', label: 'Enable Goods and Services Tax (GST)', type: 'text', readonly: true, default: OFF.gst, col: 'right' },
+      { key: 'payroll', label: 'Maintain payroll', type: 'text', readonly: true, default: OFF.payroll, col: 'right' }
+    ],
+    onAccept: v => { f.warnNegativeCash = v.warnNegativeCash; f.showCurBal = v.showCurBal; f.doubleEntryDefault = v.doubleEntryDefault; b.log('Altered', 'Company', '', 'Features'); App.persist(); Toast.show('Features saved'); }
+  });
+}
+
+/* ---------------------------------------------------------------- top menus */
+Menus['Alt+K'] = () => [
+  { label: 'Create', mn: 'C', run: () => Actions.createCompany() },
+  { label: 'Alter', mn: 'A', run: () => Actions.alterCompany(), off: !App.co },
+  { label: 'Select', mn: 'S', hint: 'Alt+F3', run: () => Actions.selectCompany() },
+  { label: 'Shut', mn: 'H', hint: 'Ctrl+F3', run: () => Actions.shutCompany(), off: !App.co },
+  { label: 'Delete', mn: 'D', run: () => Actions.deleteCompany(), off: !App.co }
+];
+Menus['Alt+Y'] = () => [
+  { label: 'Backup', mn: 'B', run: () => Actions.backup(), off: !App.co },
+  { label: 'Restore', mn: 'R', run: () => Actions.restore() },
+  { label: 'Repair', mn: 'P', hint: 'Ctrl+Alt+R', run: () => Actions.repair(), off: !App.co },
+  { label: 'Data Path', mn: 'D', run: () => Actions.dataPath() }
+];
+Menus['Alt+Z'] = () => [
+  { label: 'Synchronisation', mn: 'S', off: true, hint: 'v1.2' }, { label: 'GST: Upload Returns', mn: 'G', off: true, hint: 'v0.8' },
+  { label: 'e-Invoice / e-Way Bill', mn: 'E', off: true, hint: 'v0.8' }, { label: 'Connected Banking', mn: 'B', off: true, hint: 'v1.3' }
+];
+Menus['Alt+O'] = () => [
+  { label: 'Tally XML (masters and vouchers)', mn: 'T', run: () => Actions.importTally(), off: !App.co },
+  { label: 'LedgerKey backup (as new company)', mn: 'B', run: () => Actions.restore() }
+];
+Menus['Alt+E'] = () => [
+  { label: 'Current screen to CSV / Excel', mn: 'C', hint: 'Ctrl+E', run: () => Actions.exportCurrent('csv') },
+  { label: 'Current screen to PDF', mn: 'P', run: () => Actions.exportCurrent('pdf') },
+  { label: 'Masters to CSV (ledgers)', mn: 'M', run: () => Actions.exportLedgers(), off: !App.co }
+];
+Menus['Alt+M'] = () => [{ label: 'E-mail', mn: 'E', off: true, hint: 'v0.9' }, { label: 'WhatsApp', mn: 'W', off: true, hint: 'v0.9' }];
+Menus['Alt+P'] = () => [{ label: 'Current screen', mn: 'C', hint: 'Ctrl+P', run: () => Actions.printCurrent() }, { label: 'Save current screen as PDF', mn: 'P', run: () => Actions.exportCurrent('pdf') }];
+Menus['F1'] = () => [{ label: 'Keyboard Shortcuts', mn: 'K', hint: 'Ctrl+F1', run: () => Actions.help() }, { label: 'Data Path', mn: 'D', run: () => Actions.dataPath() }, { label: 'About LedgerKey', mn: 'A', hint: 'Ctrl+Alt+B', run: () => Actions.about() }];
+
+/* ---------------------------------------------------------------- Go To (Alt+G) and Switch To (Ctrl+G) */
+const GoTo = {
+  items() {
+    const co = !!App.co;
+    const R_ = (label, fn, kw) => ({ label, sectName: 'Reports', keywords: kw, off: !co, run: fn });
+    const list = [
+      R_('Balance Sheet', () => Reports.balanceSheet(), 'bs'), R_('Profit & Loss A/c', () => Reports.profitLoss(), 'pl pnl income statement'),
+      R_('Trial Balance', () => Reports.trialBalance(), 'tb'), R_('Day Book', () => Reports.dayBook(), 'daybook'),
+      R_('Ledger', async () => { const l = await Actions.chooseLedger('Select Ledger'); return l && Reports.ledger(l.id); }, 'ledger vouchers account'),
+      R_('Group Summary', async () => { const g = await Actions.chooseGroup('Select Group'); return g && Reports.groupSummary(g.id); }),
+      R_('Cash/Bank Book(s)', () => Actions.cashBankReport(), 'cash bank book'),
+      R_('Ratio Analysis', () => Reports.ratios()), R_('Edit Log', () => Reports.editLog(), 'audit trail'),
+      R_('Receivables (Sundry Debtors)', () => Reports.groupSummary(App.books.groupByName('Sundry Debtors').id, null, 'Receivables (Sundry Debtors)'), 'outstanding debtors'),
+      R_('Payables (Sundry Creditors)', () => Reports.groupSummary(App.books.groupByName('Sundry Creditors').id, null, 'Payables (Sundry Creditors)'), 'outstanding creditors'),
+      R_('Negative Ledgers', () => negativeLedgers(), 'exception'),
+      R_('Chart of Accounts', () => Reports.chartGroups(), 'groups ledgers list')
+    ];
+    for (const base of ['Sales', 'Purchase', 'Journal', 'Payment', 'Receipt', 'Contra', 'Debit Note', 'Credit Note']) list.push(R_(base + ' Register', () => Reports.register(base), 'register'));
+    const M = (label, run, kw) => ({ label, sectName: 'Masters', keywords: kw, off: !co, run, action: true });
+    list.push(M('Create Ledger', () => Actions.createLedger(), 'new account'), M('Alter Ledger', () => Actions.chooseLedger('Alter Ledger').then(l => l && Actions.alterLedger(l.id))),
+      M('Create Group', () => Actions.createGroup()), M('Alter Group', () => Actions.chooseGroup('Alter Group').then(g => g && Actions.alterGroup(g.id))),
+      M('Create Voucher Type', () => Actions.createVoucherType()), M('Voucher Types', () => App.push(Reports.chartVoucherTypes())));
+    for (const bdef of LK.VOUCHER_BASES) list.push({ label: bdef.name + ' Voucher', sectName: 'Vouchers', hint: bdef.key, keywords: 'create entry transaction', off: !co, action: true, run: () => Actions.newVoucher(bdef.name) });
+    list.push({ label: 'Company Features', sectName: 'Company', hint: 'F11', off: !co, action: true, run: () => Actions.features() },
+      { label: 'Alter Company', sectName: 'Company', off: !co, action: true, run: () => Actions.alterCompany() },
+      { label: 'Create Company', sectName: 'Company', action: true, run: () => Actions.createCompany() },
+      { label: 'Select Company', sectName: 'Company', hint: 'Alt+F3', action: true, run: () => Actions.selectCompany() },
+      { label: 'Backup', sectName: 'Data', off: !co, action: true, run: () => Actions.backup() },
+      { label: 'Restore', sectName: 'Data', action: true, run: () => Actions.restore() },
+      { label: 'Import Tally XML', sectName: 'Data', off: !co, action: true, run: () => Actions.importTally() },
+      { label: 'Keyboard Shortcuts', sectName: 'Help', hint: 'Ctrl+F1', action: true, run: () => Actions.help() });
+    return list;
+  },
+  async open(switchMode) {
+    const all = this.items();
+    const recent = (App.settings.recent || []).map(l => all.find(x => x.label === l)).filter(x => x && !x.off);
+    const items = [];
+    if (recent.length) { items.push({ sect: 'Recent' }); recent.forEach(x => items.push(Object.assign({}, x, { _r: true }))); }
+    let sect = null;
+    for (const x of all) { if (x.sectName !== sect) { sect = x.sectName; items.push({ sect }); } items.push(x); }
+    const it = await pick({ title: switchMode ? 'Switch To' : 'Go To', titleRight: switchMode ? 'Ctrl+G' : 'Alt+G', items, mode: 'filter', placeholder: 'Type a report, master or voucher name' });
+    if (!it || !it.run) return;
+    App.addRecent(it.label);
+    if (it.action) return it.run();
+    const scr = await it.run();
+    if (!scr) return;
+    if (switchMode && App.top() instanceof ReportScreen) App.replace(scr); else App.push(scr);
+  }
+};
+
+/* ---------------------------------------------------------------- actions */
+const Actions = {
+  needCompany() { if (!App.co) { Toast.show('Select or create a company first (Alt+F3 / Alt+K)', true); return false; } return true; },
+  async selectCompany() {
+    const list = await Store.list();
+    if (!list.length) { Toast.show('No companies in the data folder yet. Create one with Alt+K > Create.'); return; }
+    const it = await pick({ title: 'List of Companies', mode: 'filter', items: list.map(c => ({ label: c.name, value: c.id, hint: c.fyStart ? 'FY from ' + LK.fmtDate(c.fyStart) : '', off: c.broken })) });
+    if (it) { try { await App.openCompany(it.value); } catch (e) { Toast.show('Could not open company: ' + e.message, true); } }
+  },
+  async switchCompany() {
+    if (App.loaded.length < 2) return this.selectCompany();
+    const it = await pick({ title: 'Select Company', items: App.loaded.map((c, i) => ({ label: c.books.company.name, value: c, mn: String(i + 1) })), selected: App.co });
+    if (it) { App.setCompany(it.value); App.reset(new GatewayScreen()); }
+  },
+  createCompany() { App.push(companyForm(false)); },
+  alterCompany() { if (this.needCompany()) App.push(companyForm(true)); },
+  shutCompany() { if (this.needCompany()) App.shutCompany(); },
+  async deleteCompany() {
+    if (!this.needCompany()) return;
+    const name = App.books.company.name;
+    if (!(await Dialog.confirm('Delete company "' + name + '"?\nThe company file is moved to the Deleted folder inside the data folder.', 'Delete Company?'))) return;
+    if (!(await Dialog.confirm('Are you sure? This removes "' + name + '" from the company list.', 'Delete Company?'))) return;
+    await Store.remove(App.co.id); App.shutCompany(); Toast.show('Company deleted: ' + name);
+  },
+  features() { if (this.needCompany()) App.push(featuresForm()); },
+  async changeDate() {
+    const d = await Dialog.date('Change Current Date', App.date()); if (!d) return;
+    App.setDate(d); App.top().show();
+  },
+  async changePeriod() {
+    const p = App.period(); const r = await Dialog.period(p.from, p.to); if (!r) return;
+    App.setPeriod(r); App.top().show();
+  },
+  createLedger(opts) { if (this.needCompany()) App.push(ledgerForm(null, opts)); },
+  alterLedger(id) { App.push(ledgerForm(id)); },
+  createGroup(opts) { if (this.needCompany()) App.push(groupForm(null, opts)); },
+  alterGroup(id) { App.push(groupForm(id)); },
+  createVoucherType() { if (this.needCompany()) App.push(voucherTypeForm(null)); },
+  alterVoucherType(id) { App.push(voucherTypeForm(id)); },
+  async chooseLedger(title) {
+    if (!this.needCompany()) return null;
+    const b = App.books;
+    const it = await pick({ title: title || 'List of Ledgers', mode: 'filter', items: b.d.ledgers.slice().sort((x, y) => x.name.localeCompare(y.name)).map(l => ({ label: l.name, value: l, hint: l.isPnL ? 'Primary' : b.group(l.groupId).name, keywords: l.alias })) });
+    return it ? it.value : null;
+  },
+  async chooseGroup(title) {
+    if (!this.needCompany()) return null;
+    const b = App.books;
+    const it = await pick({ title: title || 'List of Groups', mode: 'filter', items: b.d.groups.slice().sort((x, y) => x.name.localeCompare(y.name)).map(g => ({ label: g.name, value: g, hint: g.parentId ? b.group(g.parentId).name : 'Primary' })) });
+    return it ? it.value : null;
+  },
+  async chooseVoucherType() {
+    const it = await pick({ title: 'List of Voucher Types', mode: 'filter', items: App.books.d.voucherTypes.map(t => ({ label: t.name, value: t, hint: t.base })) });
+    return it ? it.value : null;
+  },
+  newVoucher(base) {
+    if (!this.needCompany()) return;
+    const b = App.books;
+    const t = base ? b.vtypesOfBase(base)[0] : null;
+    App.push(new VoucherScreen({ typeId: t ? t.id : undefined }));
+  },
+  async newVoucherPicker(date) {
+    const it = await pick({ title: 'Voucher Type', mode: 'filter', items: App.books.d.voucherTypes.map(t => ({ label: t.name, value: t.id })) });
+    if (it) App.push(new VoucherScreen({ typeId: it.value, date }));
+  },
+  alterVoucher(id) { App.push(new VoucherScreen({ id })); },
+  cashBankIds() { const b = App.books; return ['Cash-in-Hand', 'Bank Accounts', 'Bank OD A/c'].map(n => b.groupByName(n).id); },
+  cashBankReport() { return Reports.groupSummary(this.cashBankIds(), null, 'Cash/Bank Book(s)'); },
+  cashBank() { App.push(this.cashBankReport()); },
+  setPrintHead(info) {
+    const ph = $('#print-head'); ph.innerHTML = '';
+    if (App.co) ph.appendChild(h('div', { class: 'c', text: App.books.company.name }));
+    if (App.co && App.books.company.address) ph.appendChild(h('div', { text: App.books.company.address }));
+    ph.appendChild(h('div', { style: { fontWeight: '700', marginTop: '6px' }, text: info.title }));
+    if (info.sub) ph.appendChild(h('div', { text: info.sub }));
+  },
+  async printCurrent() {
+    const s = App.top(); if (!s) return;
+    this.setPrintHead(s.printInfo());
+    await Store.print();
+  },
+  async exportCurrent(fmt) {
+    const s = App.top();
+    if (!s || !s.exportRows) { Toast.show('Open a report to export it'); return; }
+    const info = s.printInfo();
+    const fname = (App.co ? App.books.company.name + ' - ' : '') + info.title;
+    const safe = fname.replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (fmt === 'pdf') { this.setPrintHead(info); const p = await Store.printPdf({ defaultName: safe + '.pdf' }); if (p) Toast.show('Saved: ' + p); return; }
+    const csv = '﻿' + s.exportRows().map(r => r.map(c => { const v = String(c == null ? '' : c); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+    const p = await Store.saveFile({ defaultName: safe + '.csv', content: csv, filters: [{ name: 'CSV (opens in Excel)', extensions: ['csv'] }] });
+    if (p) Toast.show('Exported: ' + p);
+  },
+  async exportLedgers() {
+    const b = App.books;
+    const rows = [['Name', 'Alias', 'Under', 'Opening Balance', 'Dr/Cr', 'State', 'GSTIN', 'PAN']].concat(b.d.ledgers.map(l => [l.name, l.alias || '', l.isPnL ? 'Primary' : b.group(l.groupId).name,
+      LK.fmtAmount(Math.abs(l.opening || 0)), (l.opening || 0) < 0 ? 'Cr' : 'Dr', l.state || '', l.gstin || '', l.pan || '']));
+    const csv = '﻿' + rows.map(r => r.map(v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v).join(',')).join('\r\n');
+    const p = await Store.saveFile({ defaultName: b.company.name.replace(/[^A-Za-z0-9 ._-]+/g, ' ') + ' - Ledgers.csv', content: csv, filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    if (p) Toast.show('Exported: ' + p);
+  },
+  share() { Toast.show(OFF.share + '. For now export to PDF (Alt+E) and attach it.'); },
+  async backup() {
+    if (!this.needCompany()) return;
+    await App.persist();
+    const d = new Date(); const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+    const name = App.books.company.name.replace(/[^A-Za-z0-9 ._-]+/g, ' ').trim() + ' ' + stamp + '.lkbak';
+    const p = await Store.saveToFolder({ title: 'Backup to folder', fileName: name, content: JSON.stringify(App.books.d) });
+    if (p) await Dialog.alert('Backup saved:\n' + p, 'Backup');
+  },
+  async restore() {
+    const f = await Store.openFile({ filters: [{ name: 'LedgerKey backup', extensions: ['lkbak', 'lkc', 'json'] }] });
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(f.content); if (data.format !== 'ledgerkey-company') throw new Error('not a LedgerKey backup'); new LK.Books(data); }
+    catch (e) { Toast.show('Cannot restore "' + f.name + '": ' + e.message, true); return; }
+    const list = await Store.list();
+    let name = data.company.name, n = 2;
+    while (list.some(x => LK.norm(x.name) === LK.norm(name))) name = data.company.name + ' (restored' + (n > 2 ? ' ' + n : '') + ')', n++;
+    if (name !== data.company.name && !(await Dialog.confirm('A company named "' + data.company.name + '" already exists.\nRestore as "' + name + '"?', 'Restore'))) return;
+    data.company.name = name;
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) + '-' + Date.now().toString(36);
+    await Store.save(id, JSON.stringify(data));
+    await App.openCompany(id);
+    Toast.show('Restored: ' + name);
+  },
+  async importTally() {
+    if (!this.needCompany()) return;
+    const f = await Store.openFile({ filters: [{ name: 'Tally XML export', extensions: ['xml'] }] });
+    if (!f) return;
+    let s;
+    try { s = LK.importTallyXml(App.books, f.content); } catch (e) { Toast.show('Import failed: ' + e.message, true); return; }
+    await App.persist();
+    const lines = ['File: ' + f.name, 'Groups created: ' + s.groups, 'Ledgers created: ' + s.ledgers, 'Opening balances updated: ' + s.ledgersUpdated, 'Voucher types created: ' + s.voucherTypes, 'Vouchers imported: ' + s.vouchers];
+    if (s.skipped.length) lines.push('', 'Skipped (' + s.skipped.length + '):', ...s.skipped.slice(0, 15), s.skipped.length > 15 ? '… and ' + (s.skipped.length - 15) + ' more' : '');
+    await Dialog.alert(lines.join('\n'), 'Tally Import');
+    App.top().show();
+  },
+  async repair() {
+    if (!this.needCompany()) return;
+    const issues = App.books.repair(); await App.persist();
+    await Dialog.alert(issues.length ? 'Repair finished. Problems found:\n' + issues.join('\n') : 'Data verified and rewritten. No problems found.', 'Repair');
+    App.top().show();
+  },
+  async dataPath() { await Dialog.alert('Company data is stored in:\n' + (await Store.dataDir()), 'Data Path'); },
+  async about() {
+    const i = await Store.info();
+    await Dialog.alert('LedgerKey ' + i.version + ' (preview)\nKeyboard-first accounting with Tally-style screens and shortcuts.\n\nElectron ' + i.electron + ' · ' + i.platform + ' ' + i.arch + '\nData folder: ' + i.dataDir, 'About LedgerKey');
+  },
+  help() { App.push(Reports.help()); }
+};
+
+/* ---------------------------------------------------------------- boot */
+async function boot() {
+  TopMenu.render();
+  await App.loadSettings();
+  App.reset(new StartScreen());
+  const ids = App.settings.lastCompanies || [];
+  const list = await Store.list();
+  const cur = App.settings.current;
+  for (const id of ids) {
+    if (!list.some(c => c.id === id)) continue;
+    try { await App.openCompany(id, { keepStack: true }); } catch (e) { console.warn('could not reopen', id, e); }
+  }
+  if (App.loaded.length) {
+    const c = App.loaded.find(x => x.id === cur) || App.loaded[0];
+    App.setCompany(c); App.reset(new GatewayScreen());
+  }
+}
+document.addEventListener('DOMContentLoaded', boot);
