@@ -95,7 +95,9 @@ function mastersMenu(mode) {
         { label: 'Bill of Materials', mn: 'B', off: invOff() || !App.books.d.features.bom, offMsg: 'Turn on "Use bill of materials" in F11', run: () => Actions.chooseItem('Bill of Materials for').then(it => it && Actions.bom(it.id)) }] },
       { header: 'Statutory Masters', items: [
         { label: 'GST Details', mn: 'D', off: gstOff(), offMsg: GST_OFF_MSG, run: () => Actions.gstDetails() },
-        { label: 'GST Classification', mn: 'C', off: gstOff(), offMsg: GST_OFF_MSG, run: () => create ? Actions.createGstClass() : Actions.chooseGstClass('Alter GST Classification').then(c => c && Actions.alterGstClass(c.id)) }] }
+        { label: 'GST Classification', mn: 'C', off: gstOff(), offMsg: GST_OFF_MSG, run: () => create ? Actions.createGstClass() : Actions.chooseGstClass('Alter GST Classification').then(c => c && Actions.alterGstClass(c.id)) },
+        { label: 'TDS/TCS Details', mn: 'S', run: () => Actions.tdsDetails() },
+        { label: 'TDS Nature of Payment', mn: 'O', off: tdsOff(), offMsg: TDS_OFF_MSG, run: () => create ? App.push(tdsNatureForm()) : App.push(Reports.tdsNatures()) }] }
     ]
   });
 }
@@ -117,7 +119,7 @@ function moreReportsMenu() {
       { label: 'Edit Log', mn: 'L', run: () => App.push(Reports.editLog()) }] },
     { header: 'Inventory', items: [{ label: 'Inventory Books', mn: 'I', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(inventoryBooksMenu()) },
       { label: 'Statements of Inventory', mn: 'Y', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(inventoryStatementsMenu()) }] },
-    { header: 'Statutory', items: [{ label: 'GST Reports', mn: 'G', off: gstOff(), offMsg: GST_OFF_MSG, run: () => App.push(gstReportsMenu()) }, { label: 'TDS Reports', off: true, offMsg: 'TDS arrives in v0.9' }] }
+    { header: 'Statutory', items: [{ label: 'GST Reports', mn: 'G', off: gstOff(), offMsg: GST_OFF_MSG, run: () => App.push(gstReportsMenu()) }, { label: 'TDS/TCS Reports', mn: 'T', off: tdsOff(), offMsg: TDS_OFF_MSG, run: () => App.push(tdsReportsMenu()) }] }
   ] });
 }
 function accountBooksMenu() {
@@ -224,8 +226,16 @@ function ledgerForm(id, opts) {
   const gstVals = { gstHead: gx.head ? (gx.head === 'SGST' ? 'SGST/UTGST' : gx.head) : 'Not Applicable', gstTaxability: gx.taxability || 'Not Applicable', gstRate: (gx.rate || 0) / 100,
     gstCess: (gx.cessRate || 0) / 100, gstHsn: gx.hsn || '', gstType: gx.type || 'Goods', gstInelig: yn(gx.itcIneligible), gstApportion: yn(gx.apportion), gstRcm: yn(gx.rcm), partyRcm: yn(gx.rcm) };
   const msmeVals = { msmeType: (l && l.msmeType) || 'Not Applicable', udyam: (l && l.udyam) || '', msmeActivity: (l && l.msmeActivity) || 'Manufacturing', msmeCreditDays: l && l.msmeCreditDays ? Number(l.msmeCreditDays) : 0 };
-  const values = l ? Object.assign({}, l, { group: l.isPnL ? 'Primary' : b.group(l.groupId).name, openingAmt: Math.abs(l.opening || 0), openingSide: (l.opening || 0) < 0 ? 'Cr' : 'Dr' }, gstVals, msmeVals)
-    : Object.assign({ name: opts.name || '', group: opts.groupName || '', openingSide: 'Dr', country: 'India' }, gstVals, msmeVals);
+  const tx = (l && l.tds) || {}; const ldc = tx.ldc || {};
+  const natName = id => { const n = id && b.tdsNature(id); return n ? n.name : 'Not Applicable'; };
+  const tdsVals = { tdsDeductee: yn(tx.deductee), tcsCollectee: yn(tx.collectee), deducteeType: (l && l.deducteeType) || '', tdsNature: tx.natureId && (b.tdsNature(tx.natureId) || {}).kind === 'TDS' ? natName(tx.natureId) : 'Not Applicable',
+    tcsNature: tx.natureId && (b.tdsNature(tx.natureId) || {}).kind === 'TCS' ? natName(tx.natureId) : 'Not Applicable', revNature: tx.duty ? 'Not Applicable' : natName(tx.natureId), tdsDuty: tx.duty || 'Not Applicable', dutyNature: tx.duty ? natName(tx.natureId) : 'Not Applicable',
+    tdsIgnore: yn(tx.ignoreThreshold), panInop: yn(tx.panInoperative), nonRes: yn(tx.nonResident), ldcOn: yn(tx.ldc), ldcNo: ldc.no || '', ldcRate: (ldc.rateBp || 0) / 100, ldcFrom: ldc.from || b.company.fyStart, ldcTo: ldc.to || LK.addDays(LK.addYears(b.company.fyStart, 1), -1), ldcLimit: ldc.limit || 0 };
+  const values = l ? Object.assign({}, l, { group: l.isPnL ? 'Primary' : b.group(l.groupId).name, openingAmt: Math.abs(l.opening || 0), openingSide: (l.opening || 0) < 0 ? 'Cr' : 'Dr' }, gstVals, msmeVals, tdsVals)
+    : Object.assign({ name: opts.name || '', group: opts.groupName || '', openingSide: 'Dr', country: 'India' }, gstVals, msmeVals, tdsVals);
+  const tdsOn = () => b.tdsOn(), tcsOn = () => b.tcsOn();
+  const tdsParty = v => !revenue(v) && !isDuty(v) && !isBank(v) && !under(v, 'Cash-in-Hand') && !!groupName(v.group);
+  const deductee = v => tdsOn() && tdsParty(v) && v.tdsDeductee === 'Yes';
   const taxable = v => gstOn() && revenue(v) && v.gstTaxability === 'Taxable';
   const hasTaxability = v => gstOn() && revenue(v) && v.gstTaxability && v.gstTaxability !== 'Not Applicable';
   if (!l && opts.groupName) { const n = natOf(values); values.openingSide = n === 'L' ? 'Cr' : 'Dr'; }
@@ -270,6 +280,25 @@ function ledgerForm(id, opts) {
       { key: 'gstApportion', label: 'Include in assessable value of items', type: 'yesno', col: 'right', help: 'For freight, packing etc. entered in item invoices',
         visible: v => gstOn() && revenue(v) && !isSalesPurch(v) && !hasTaxability(v) },
       { key: 'gstRcm', label: 'Reverse charge applies', type: 'yesno', col: 'right', visible: v => gstOn() && natOf(v) === 'E' },
+      { key: 'tdsDeductee', label: 'Is TDS deductable', type: 'yesno', col: 'right', sect: 'TDS / TCS', visible: v => tdsOn() && tdsParty(v) },
+      { key: 'deducteeType', label: 'Deductee type', type: 'select', col: 'right', visible: deductee, help: 'Blank: taken from the 4th letter of the PAN',
+        list: () => ({ title: 'Deductee Type', items: [{ label: '' , sub: 'From PAN' }].concat(LK.DEDUCTEE_TYPES.map(label => ({ label }))) }) },
+      { key: 'tdsNature', label: 'Nature of payment (default)', type: 'select', col: 'right', visible: deductee, list: natureList('TDS', true), help: 'Used when the expense ledger has none, and for advances' },
+      { key: 'tdsIgnore', label: 'Deduct without threshold limits', type: 'yesno', col: 'right', visible: deductee },
+      { key: 'panInop', label: 'PAN inoperative (not linked to Aadhaar)', type: 'yesno', col: 'right', visible: deductee },
+      { key: 'nonRes', label: 'Non-resident (Form 144 / 27Q)', type: 'yesno', col: 'right', visible: deductee },
+      { key: 'ldcOn', label: 'Lower/nil deduction certificate', type: 'yesno', col: 'right', visible: deductee },
+      { key: 'ldcNo', label: 'Certificate no.', type: 'text', col: 'right', cls: 'short', visible: v => deductee(v) && v.ldcOn === 'Yes' },
+      { key: 'ldcRate', label: 'Rate in certificate (%)', type: 'number', showZero: true, col: 'right', cls: 'short', visible: v => deductee(v) && v.ldcOn === 'Yes' },
+      { key: 'ldcFrom', label: 'Valid from', type: 'date', col: 'right', cls: 'short', visible: v => deductee(v) && v.ldcOn === 'Yes' },
+      { key: 'ldcTo', label: 'Valid to', type: 'date', col: 'right', cls: 'short', visible: v => deductee(v) && v.ldcOn === 'Yes' },
+      { key: 'ldcLimit', label: 'Amount limit (blank = none)', type: 'amount', col: 'right', cls: 'short', visible: v => deductee(v) && v.ldcOn === 'Yes' },
+      { key: 'tcsCollectee', label: 'Is TCS applicable', type: 'yesno', col: 'right', visible: v => tcsOn() && under(v, 'Sundry Debtors') },
+      { key: 'tcsNature', label: 'Nature of goods (TCS)', type: 'select', col: 'right', visible: v => tcsOn() && under(v, 'Sundry Debtors') && v.tcsCollectee === 'Yes', list: natureList('TCS', true) },
+      { key: 'revNature', label: 'TDS/TCS nature of payment', type: 'select', col: 'right', sect: 'TDS / TCS', visible: v => (tdsOn() || tcsOn()) && revenue(v), list: natureList('', true) },
+      { key: 'tdsDuty', label: 'Type of duty (TDS/TCS)', type: 'select', col: 'right', visible: v => (tdsOn() || tcsOn()) && isDuty(v) && (!v.gstHead || v.gstHead === 'Not Applicable'),
+        list: () => ({ title: 'Type of Duty', items: ['Not Applicable', 'TDS', 'TCS'].map(label => ({ label })) }) },
+      { key: 'dutyNature', label: 'Nature of payment (blank = any)', type: 'select', col: 'right', visible: v => (tdsOn() || tcsOn()) && isDuty(v) && (v.tdsDuty === 'TDS' || v.tdsDuty === 'TCS'), list: v => natureList(v.tdsDuty === 'TCS' ? 'TCS' : 'TDS', true)() },
       { key: 'priceLevel', label: 'Price level', type: 'select', col: 'right', sect: 'Inventory', visible: v => isParty(v) && b.d.features.priceLevels && b.d.priceLevels.length > 0,
         list: () => ({ title: 'Price Levels', items: [{ label: 'Not Applicable' }].concat(b.d.priceLevels.map(x => ({ label: x }))) }) },
       { key: 'openingAmt', label: 'Opening Balance (on ' + LK.fmtDateLong(b.company.booksFrom) + ')', type: 'amount', col: 'bottom', cls: 'short', visible: v => !revenue(v) },
@@ -290,6 +319,22 @@ function ledgerForm(id, opts) {
         if (mt && f.udyam && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(f.udyam)) throw new Error('Udyam number looks like UDYAM-GJ-01-0012345');
       }
       if (g) f.groupId = g.id;
+      if (tdsOn() || tcsOn()) {
+        const nid = name => { if (!name || name === 'Not Applicable') return null; const n = b.tdsNatureByName(name); if (!n) throw new Error('Nature of payment not found: ' + name); return n.id; };
+        if (isDuty(v)) f.tds = v.tdsDuty === 'TDS' || v.tdsDuty === 'TCS' ? { duty: v.tdsDuty, natureId: nid(v.dutyNature) } : null;
+        else if (revenue(v)) f.tds = nid(v.revNature) ? { natureId: nid(v.revNature) } : null;
+        else if (tdsParty(v)) {
+          const t = {};
+          if (tdsOn() && v.tdsDeductee) { t.deductee = true; t.natureId = nid(v.tdsNature); if (v.tdsIgnore) t.ignoreThreshold = true; if (v.panInop) t.panInoperative = true; if (v.nonRes) t.nonResident = true;
+            if (v.ldcOn) t.ldc = { no: v.ldcNo, rateBp: Math.round((v.ldcRate || 0) * 100), from: v.ldcFrom, to: v.ldcTo, limit: v.ldcLimit || 0 };
+            f.deducteeType = v.deducteeType || ''; }
+          if (tcsOn() && v.tcsCollectee && under(v, 'Sundry Debtors')) { t.collectee = true; if (!t.natureId) t.natureId = nid(v.tcsNature); }
+          if (!t.natureId) delete t.natureId;
+          f.tds = Object.keys(t).length ? t : null;
+        } else f.tds = null;
+        if (v.pan && !LK.PAN_RE.test(String(v.pan).toUpperCase())) throw new Error('PAN looks wrong: 5 letters, 4 digits, 1 letter');
+        if (v.pan) f.pan = String(v.pan).toUpperCase();
+      }
       if (b.gstOn()) {
         if (isDuty(v)) f.gst = v.gstHead && v.gstHead !== 'Not Applicable' ? { head: v.gstHead === 'SGST/UTGST' ? 'SGST' : v.gstHead } : null;
         else if (revenue(v)) f.gst = v.gstTaxability && v.gstTaxability !== 'Not Applicable'
@@ -371,7 +416,7 @@ function voucherTypeForm(id) {
 function featuresForm() {
   const b = App.books; const f = b.d.features;
   const yn = x => x ? 'Yes' : 'No';
-  const keys = ['warnNegativeCash', 'showCurBal', 'doubleEntryDefault', 'printAfterSave', 'maintainInventory', 'integrateInventory', 'multiGodowns', 'batches', 'bom', 'discountColumn', 'priceLevels', 'trackingNumbers', 'warnNegativeStock', 'orderProcessing', 'gst', 'shipTo', 'editLog'];
+  const keys = ['warnNegativeCash', 'showCurBal', 'doubleEntryDefault', 'printAfterSave', 'maintainInventory', 'integrateInventory', 'multiGodowns', 'batches', 'bom', 'discountColumn', 'priceLevels', 'trackingNumbers', 'warnNegativeStock', 'orderProcessing', 'gst', 'shipTo', 'editLog', 'tds', 'tcs'];
   const values = {}; keys.forEach(k => { values[k] = yn(f[k]); });
   const inv = v => v.maintainInventory === 'Yes';
   return new FormScreen('Company Features', {
@@ -384,6 +429,8 @@ function featuresForm() {
       { key: 'editLog', label: f.editLog ? 'Edit Log is on (it cannot be switched off)' : 'Enable Edit Log (cannot be switched off once on)', type: 'yesno', sect: 'Audit', readonly: !!f.editLog },
       { key: 'gst', label: 'Enable Goods and Services Tax (GST)', type: 'yesno', sect: 'Taxation' },
       { key: 'shipTo', label: 'Show consignee (ship to) in invoices', type: 'yesno', visible: v => v.gst === 'Yes' },
+      { key: 'tds', label: 'Enable tax deducted at source (TDS)', type: 'yesno' },
+      { key: 'tcs', label: 'Enable tax collected at source (TCS)', type: 'yesno' },
       { key: 'maintainInventory', label: 'Maintain inventory', type: 'yesno', col: 'right', sect: 'Inventory' },
       { key: 'integrateInventory', label: 'Integrate accounts with inventory', type: 'yesno', col: 'right', visible: inv },
       { key: 'multiGodowns', label: 'Maintain multiple godowns', type: 'yesno', col: 'right', visible: inv },
@@ -398,16 +445,16 @@ function featuresForm() {
       { key: 'costcentres', label: 'Enable cost centres', type: 'text', readonly: true, default: 'Coming in a v0.5.x update' },
       { key: 'payroll', label: 'Maintain payroll', type: 'text', readonly: true, default: OFF.payroll }
     ],
-    buttons: [{ key: 'Alt+T', label: 'GST Details', run: () => Actions.gstDetails() }],
+    buttons: [{ key: 'Alt+T', label: 'GST Details', run: () => Actions.gstDetails() }, { key: 'Alt+D', label: 'TDS/TCS Details', run: () => Actions.tdsDetails() }],
     onAccept: async v => {
-      const gstWasOn = !!f.gst;
+      const gstWasOn = !!f.gst; const tdsWas = !!(f.tds || f.tcs);
       const next = {}; for (const k of keys) next[k] = !!v[k];
       if (f.editLog) next.editLog = true;
       if (next.editLog && !f.editLog && !(await Dialog.confirm('Once the Edit Log is on it cannot be switched off. Every change will be recorded with the user, time, machine and old and new values.\n\nSwitch on the Edit Log?', 'Edit Log'))) next.editLog = false;
       b.setFeatures(next); App.persist(); Toast.show('Features saved');
-      return { openGst: f.gst && (!gstWasOn || !b.company.gst) };
+      return { openGst: f.gst && (!gstWasOn || !b.company.gst), openTds: (f.tds || f.tcs) && (!tdsWas || !b.tdsSettings().tan) };
     },
-    after: r => { App.pop(); if (r && r.openGst) Actions.gstDetails(); }
+    after: r => { App.pop(); if (r && r.openGst) Actions.gstDetails({ onDone: r.openTds ? () => Actions.tdsDetails() : null }); else if (r && r.openTds) Actions.tdsDetails(); }
   });
 }
 

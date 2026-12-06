@@ -8,6 +8,7 @@ const LK = require('../renderer/core.js');
 require('../renderer/inventory.js');
 require('../renderer/gst.js');
 require('../renderer/gst-online.js');
+require('../renderer/tds.js');
 require('../renderer/security.js');
 const RemoteClient = require('../renderer/remote.js');
 const { LKServer, discover } = require('../server/lk-server.js');

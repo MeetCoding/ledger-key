@@ -244,6 +244,26 @@
 
   // ---------------------------------------------------------------- engine
   class LedgerError extends Error {}
+  const INSTRUMENT_KINDS = ['Cheque', 'DD', 'NEFT', 'RTGS', 'IMPS', 'UPI', 'Card', 'Others'];
+  /** Cheque / transfer details on a bank voucher: { kind, no, date, bank, favouring } */
+  function cleanInstrument(x) {
+    if (!x || !(x.no || x.kind)) return null;
+    const kind = INSTRUMENT_KINDS.includes(x.kind) ? x.kind : 'Cheque';
+    const no = String(x.no || '').trim().slice(0, 30);
+    if (kind === 'Cheque' && no && !/^\d{6}$/.test(no)) throw new LedgerError('Cheque number must have 6 digits');
+    if (x.date && !/^\d{4}-\d{2}-\d{2}$/.test(x.date)) throw new LedgerError('Invalid instrument date');
+    return { kind, no, date: x.date || '', bank: String(x.bank || '').trim().slice(0, 60), favouring: String(x.favouring || '').trim().slice(0, 100) };
+  }
+  /** TDS/TCS challan on a payment to the government: { bsr, serial, date, minorHead } */
+  function cleanChallan(x) {
+    if (!x) return null;
+    const bsr = String(x.bsr || '').trim(), serial = String(x.serial || '').trim();
+    if (!/^\d{7}$/.test(bsr)) throw new LedgerError('BSR code must have 7 digits');
+    if (!/^\d{1,5}$/.test(serial)) throw new LedgerError('Challan serial number must have up to 5 digits');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.date || '')) throw new LedgerError('Enter the challan date');
+    return { bsr, serial: serial.padStart(5, '0'), date: x.date, minorHead: x.minorHead === '400' ? '400' : '200', kind: x.kind === 'TCS' ? 'TCS' : 'TDS',
+      section: String(x.section || '').trim().slice(0, 12), interest: Math.max(0, Math.round(x.interest || 0)), fee: Math.max(0, Math.round(x.fee || 0)) };
+  }
 
   function norm(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
 
@@ -368,7 +388,7 @@
     }
     cleanLedgerFields(f) {
       const out = {};
-      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo', 'priceLevel', 'email', 'msmeType', 'udyam', 'msmeActivity', 'msmeCreditDays']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
+      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo', 'priceLevel', 'email', 'msmeType', 'udyam', 'msmeActivity', 'msmeCreditDays', 'phone', 'mobile', 'whatsapp', 'upi', 'deducteeType', 'beneficiaryName', 'chequeLayout']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
       return out;
     }
     createLedger(f) {
@@ -475,8 +495,10 @@
       const items = (v.items || []).map(x => ({ itemId: x.itemId, godownId: x.godownId, batch: x.batch || '', qty: x.qty, rate: x.rate || 0, discBp: x.discBp || 0,
         amount: x.amount || 0, dir: x.dir, mfg: x.mfg || '', expiry: x.expiry || '' }));
       const out = { items, partyId: v.partyId || null, allocLedgerId: v.allocLedgerId || null, trackRef: v.trackRef || '', priceLevel: v.priceLevel || '',
-        orderIds: (v.orderIds || []).slice(), dueDate: v.dueDate || '', pos: v.pos || '', shipToId: v.shipToId || null, rcm: !!v.rcm };
+        orderIds: (v.orderIds || []).slice(), dueDate: v.dueDate || '', pos: v.pos || '', shipToId: v.shipToId || null, rcm: !!v.rcm,
+        instrument: cleanInstrument(v.instrument), challan: cleanChallan(v.challan) };
       out.gst = this.gstSnapshot ? this.gstSnapshot(Object.assign({}, v, out)) : null;
+      if (this.tdsSnapshot) out.tds = this.tdsSnapshot(Object.assign({}, v, out));
       return out;
     }
     /** Automatic numbering: vouchers of a type are numbered 1..n in date order (cancelled vouchers keep their place). */
@@ -918,7 +940,7 @@
 
   const LK_HOOKS = {};
   const LK = {
-    APP_VERSION: '0.8.0', HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
+    APP_VERSION: '0.8.0', INSTRUMENT_KINDS, HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
     MONTHS, WEEKDAYS, NATURE, PRIMARY_GROUPS, SUB_GROUPS, VOUCHER_BASES, BASE_BY_NAME,
     evalExpr, parseAmount, fmtAmount, fmtDrCr, parseDate, fmtDate, fmtDateLong, weekday, todayISO, addDays, addYears, fyStartOf, fyEndOf,
     newCompanyData, Books, LedgerError, parseXml, importTallyXml, norm

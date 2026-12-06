@@ -443,7 +443,7 @@ Object.assign(Reports, {
       build: () => {
         const list = Notifications.list();
         const go = n => n.kind === 'return' ? () => App.push(n.ref.form === 'GSTR-3B' ? Reports.gstr3b({ from: n.ref.from, to: n.ref.to }) : n.ref.form === 'GSTR-9' ? Reports.gstr9(App.books.fyStart(n.ref.from)) : Reports.gstr1({ from: n.ref.from, to: n.ref.to }))
-          : n.kind === 'einv' ? () => App.push(Reports.einvoice()) : n.kind === 'ewb' ? () => App.push(Reports.ewaybill()) : n.kind === 'queue' ? () => App.push(Reports.gstOnlineLog()) : n.kind === 'msme' ? () => App.push(Reports.msme()) : null;
+          : n.kind === 'einv' ? () => App.push(Reports.einvoice()) : n.kind === 'ewb' ? () => App.push(Reports.ewaybill()) : n.kind === 'queue' ? () => App.push(Reports.gstOnlineLog()) : n.kind === 'msme' ? () => App.push(Reports.msme()) : n.kind === 'tds' ? () => App.push(n.ref && n.ref.form && n.ref.form.endsWith('-PAY') ? Reports.tdsPayable() : n.ref ? Reports.tdsReturn(n.ref.period, n.ref.form === 'TDS-NR' ? 'NR' : n.ref.form) : Reports.tdsDeductions('', true)) : null;
         const rows = list.map((n, i) => ({ key: 'n' + i, cls: n.level === 'error' ? 'neg' : n.level === 'warn' ? 'bold' : '', drill: go(n), cells: [n.level === 'error' ? 'Overdue / error' : n.level === 'warn' ? 'Attention' : 'Information', n.title, n.detail] }));
         return { type: 'table', columns: [{ label: 'Type', w: '130px' }, { label: 'Notification' }, { label: 'Details' }], rows, empty: 'No notifications.' };
       }
