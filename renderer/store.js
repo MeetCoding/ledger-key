@@ -41,7 +41,7 @@
     async quit() { window.__quit = true; return true; },
     async zoom(d) { const z = Math.min(2, Math.max(0.6, (parseFloat(document.body.style.zoom) || 1) + d)); document.body.style.zoom = d === 0 ? 1 : z; return z; },
     async openPath() { return ''; },
-    async info() { return { version: '0.4.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage' }; }
+    async info() { return { version: '0.5.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage' }; }
   };
 
   function desktopStore() {

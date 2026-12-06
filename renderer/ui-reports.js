@@ -235,7 +235,7 @@ const Reports = {
         const B = b.balanceSheet(from, to);
         const order = (list, names) => list.slice().sort((x, y) => { const a = names.indexOf(x.name), c = names.indexOf(y.name); return (a < 0 ? 99 : a) - (c < 0 ? 99 : c); });
         const L = [], A = [];
-        const data = { tot: B.P.tot, bal: B.P.bal };
+        const data = { tot: B.tot, bal: B.P.bal };
         for (const g of order(B.liabilities, ['Capital Account', 'Loans (Liability)', 'Current Liabilities', 'Branch / Divisions', 'Suspense A/c'])) {
           L.push({ key: 'g' + g.groupId, label: g.name, outer: R.amt(g.amount), cls: 'bold', drill: () => App.push(Reports.groupSummary(g.groupId, rs.period)) });
           if (rs.detailed) L.push(...R.children(g.groupId, rs.period, data, 1, -1));
@@ -265,6 +265,8 @@ const Reports = {
         const P = b.profitLoss(from, to);
         const data = { tot: P.tot, bal: P.bal };
         const grp = (r, sign) => {
+          if (r.stock) return [{ key: 'stock-' + r.stock, label: r.name, outer: R.amt(r.amount) || '0.00', cls: 'bold',
+            drill: () => App.push(Reports.stockSummary(r.stock === 'opening' ? { from: rs.period.from, to: rs.period.from } : rs.period)) }];
           const out = [{ key: 'g' + r.groupId, label: r.name, outer: R.amt(r.amount) || '0.00', cls: 'bold', drill: () => App.push(Reports.groupSummary(r.groupId, rs.period)) }];
           if (rs.detailed) out.push(...R.children(r.groupId, rs.period, data, 1, sign));
           return out;
@@ -313,6 +315,8 @@ const Reports = {
             const c = T.bal.get(l.id).closing; if (!c) continue;
             rows.push({ key: 'l' + l.id, cells: [l.name, R.dr(c), R.cr(c)], ind: depth, cls: 'sub', drill: () => App.push(Reports.ledger(l.id, rs.period)), alter: () => Actions.alterLedger(l.id) });
           }
+          const sih = b.groupByName('Stock-in-Hand');
+          if (T.openingStock && sih && gid === sih.id) rows.push({ key: 'openstock', cells: ['Opening Stock', R.dr(T.openingStock), R.cr(T.openingStock)], ind: depth, cls: 'sub', drill: () => App.push(Reports.stockSummary({ from: b.fyStart(rs.period.from), to: b.fyStart(rs.period.from) })) });
         };
         for (const r of T.rows) {
           if (r.kind === 'group') {
@@ -338,7 +342,9 @@ const Reports = {
         .then(it => { if (it) { rs.opts.tx = !rs.opts.tx; rs.rebuild(); } }),
       build: rs => {
         const b = App.books; const { from, to } = rs.period;
-        const bal = b.balances(from, to); const tot = b.groupTotals(bal);
+        const stock = b.stockIntegrated() ? b.stockAt(to) : 0;
+        const bal = b.balances(from, to); const tot = b.groupTotals(bal, stock);
+        const sih = b.groupByName('Stock-in-Hand');
         const rows = []; const tx = rs.opts.tx;
         const cellsOf = (t, label) => tx ? [label, R.drcr(t.opening), R.amt(t.dr), R.amt(t.cr), R.drcr(t.closing)] : [label, R.dr(t.closing), R.cr(t.closing)];
         const addTree = (g0, depth) => {
@@ -351,6 +357,7 @@ const Reports = {
             const t = bal.get(l.id);
             rows.push({ key: 'l' + l.id, cells: cellsOf(t, l.name), ind: depth, cls: depth ? 'sub' : '', drill: () => App.push(Reports.ledger(l.id, rs.period)), alter: () => Actions.alterLedger(l.id) });
           }
+          if (stock && sih && g0 === sih.id) rows.push({ key: 'closingstock', cells: cellsOf({ opening: b.stockAt(LK.addDays(from, -1)), dr: 0, cr: 0, closing: stock }, 'Closing Stock'), ind: depth, cls: depth ? 'sub' : '', drill: () => App.push(Reports.stockSummary(rs.period)) });
         };
         const total = { opening: 0, dr: 0, cr: 0, closing: 0 };
         if (ids.length > 1) {
@@ -411,11 +418,13 @@ const Reports = {
         const rows = [];
         for (const r of list) {
           rows.push({ key: 'v' + r.voucherId, voucherId: r.voucherId, cls: r.cancelled ? 'cancelled' : (r.optional ? 'sub' : ''),
-            cells: [LK.fmtDate(r.date), r.cancelled ? r.particulars + '  (cancelled)' : r.particulars, r.type + (r.optional ? ' (Optional)' : ''), String(r.number), R.dr(r.amount), R.cr(r.amount)] });
+            cells: [LK.fmtDate(r.date), r.cancelled ? r.particulars + '  (cancelled)' : r.particulars, r.type + (r.optional ? ' (Optional)' : ''), String(r.number),
+              r.qtyIn !== undefined ? r.qtyIn : R.dr(r.amount), r.qtyOut !== undefined ? r.qtyOut : R.cr(r.amount)] });
           if (rs.detailed && r.narration) rows.push({ key: 'n' + r.voucherId, cells: ['', r.narration, '', '', '', ''], cls: 'narr' });
         }
         const dr = list.reduce((s, r) => s + (r.amount > 0 ? r.amount : 0), 0), cr = list.reduce((s, r) => s + (r.amount < 0 ? -r.amount : 0), 0);
-        return { type: 'table', columns: [{ label: 'Date', w: '84px' }, { label: 'Particulars' }, { label: 'Vch Type', w: '130px' }, { label: 'Vch No.', w: '70px', cls: 'num' }, { label: 'Debit Amount', cls: 'amt', w: '140px' }, { label: 'Credit Amount', cls: 'amt', w: '140px' }],
+        const inv = App.books.d.features.maintainInventory;
+        return { type: 'table', columns: [{ label: 'Date', w: '84px' }, { label: 'Particulars' }, { label: 'Vch Type', w: '130px' }, { label: 'Vch No.', w: '70px', cls: 'num' }, { label: inv ? 'Debit Amt / Inwards Qty' : 'Debit Amount', cls: 'amt', w: '160px' }, { label: inv ? 'Credit Amt / Outwards Qty' : 'Credit Amount', cls: 'amt', w: '160px' }],
           rows, foot: list.length ? [{ cells: ['', 'Total (' + list.length + ' vouchers)', '', '', R.amt(dr), R.amt(cr)] }] : [] };
       }
     });
@@ -427,12 +436,14 @@ const Reports = {
       build: rs => {
         const b = App.books; const { from, to } = rs.period;
         const months = b.register(base, from, to);
+        const invOnly = LK.BASE_BY_NAME[base] && LK.BASE_BY_NAME[base].invOnly;
         let n = 0, dr = 0, cr = 0;
         const rows = months.map(m => {
-          n += m.count; dr += m.dr; cr += m.cr;
-          return { key: m.key, cells: [m.label + ' ' + m.key.slice(0, 4), m.count ? String(m.count) : '', R.amt(m.dr), R.amt(m.cr)],
+          n += m.count; dr += invOnly ? m.value : m.dr; cr += m.cr;
+          return { key: m.key, cells: invOnly ? [m.label + ' ' + m.key.slice(0, 4), m.count ? String(m.count) : '', R.amt(m.value)] : [m.label + ' ' + m.key.slice(0, 4), m.count ? String(m.count) : '', R.amt(m.dr), R.amt(m.cr)],
             drill: () => App.push(Reports.dayBook({ title: base + ' Vouchers', filter: { base }, period: { from: m.from, to: m.to }, sub: m.label })) };
         });
+        if (invOnly) return { type: 'table', columns: [{ label: 'Particulars' }, { label: 'Vouchers', cls: 'num', w: '90px' }, { label: 'Value', cls: 'amt', w: '160px' }], rows, foot: [{ cells: ['Grand Total', String(n), R.amt(dr)] }] };
         return { type: 'table', columns: [{ label: 'Particulars' }, { label: 'Vouchers', cls: 'num', w: '90px' }, { label: 'Debit', cls: 'amt', w: '160px' }, { label: 'Credit', cls: 'amt', w: '160px' }],
           rows, foot: [{ cells: ['Grand Total', String(n), R.amt(dr), R.amt(cr)] }] };
       }
@@ -525,7 +536,10 @@ const SHORTCUTS = [
   ['Vouchers'],
   ['F4', 'Contra', 'Voucher entry'], ['F5', 'Payment', 'Voucher entry'], ['F6', 'Receipt', 'Voucher entry'], ['F7', 'Journal', 'Voucher entry'],
   ['F8', 'Sales', 'Voucher entry'], ['F9', 'Purchase', 'Voucher entry'], ['Alt+F5', 'Debit Note', 'Voucher entry'], ['Alt+F6', 'Credit Note', 'Voucher entry'],
-  ['F10', 'Other voucher types', 'Voucher entry'], ['Ctrl+H', 'Change mode: single entry / double entry (Dr/Cr)', 'Voucher entry'],
+  ['F10', 'Other voucher types', 'Voucher entry'], ['Ctrl+H', 'Change mode: Item Invoice / Accounting Invoice / As Voucher (Dr/Cr)', 'Voucher entry'],
+  ['Alt+F7', 'Stock Journal', 'Voucher entry'], ['Ctrl+F7', 'Physical Stock', 'Voucher entry'], ['Alt+F8', 'Delivery Note', 'Voucher entry'], ['Alt+F9', 'Receipt Note', 'Voucher entry'],
+  ['Ctrl+F5', 'Rejection Out', 'Voucher entry'], ['Ctrl+F6', 'Rejection In', 'Voucher entry'], ['Alt+S', 'Stock Query for the current item', 'Voucher entry, stock reports'],
+  ['Alt+V', 'Fill components from the bill of materials', 'Stock Journal'], ['Alt+B', 'Bill of materials', 'Stock Item alteration'],
   ['Ctrl+L', 'Mark voucher as Optional', 'Voucher entry'], ['Alt+D / Alt+X', 'Delete / cancel voucher', 'Voucher alteration, reports'],
   ['Alt+2', 'Duplicate voucher', 'Voucher alteration, reports'], ['Alt+I / Alt+A', 'Insert / add voucher', 'Reports'],
   ['Ctrl+D', 'Remove the current line', 'Voucher entry'], ['Alt+C', 'Create ledger on the fly (ledger field) / calculator (amount field)', 'Voucher entry'],
@@ -534,8 +548,8 @@ const SHORTCUTS = [
   ['Reports'],
   ['Enter', 'Drill down', 'Reports'], ['Ctrl+Enter', 'Alter master or voucher under the cursor', 'Reports'], ['Alt+F1', 'Detailed / condensed view', 'Reports'],
   ['Ctrl+R / Ctrl+U / Alt+U', 'Hide line / unhide last / unhide all', 'Reports'], ['+ / -', 'Next / previous day', 'Day Book'],
-  ['F4', 'Change ledger', 'Ledger Vouchers'], ['← / →', 'Move between Liabilities and Assets sides', 'Balance Sheet, P&L'],
+  ['F4', 'Change ledger / stock item / stock group / godown', 'Ledger, stock and godown reports'], ['← / →', 'Move between Liabilities and Assets sides', 'Balance Sheet, P&L'],
   ['Typing'],
-  ['Amounts', 'Accept arithmetic: 1200*3+500', 'Any amount field'], ['Dates', '1  ·  1-4  ·  1/4/26  ·  1-Apr-2026', 'Any date field'],
+  ['Amounts', 'Accept arithmetic: 1200*3+500', 'Any amount field'], ['Quantities', '10 · 2.5 · 3 box (alternate unit) · 2-5 (compound unit)', 'Item quantity fields'], ['Dates', '1  ·  1-4  ·  1/4/26  ·  1-Apr-2026', 'Any date field'],
   ['Lists', 'Type part of a name to filter, ↑ ↓ to move, Enter to pick, Alt+C to create', 'Any list field']
 ];

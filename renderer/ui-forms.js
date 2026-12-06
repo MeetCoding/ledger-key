@@ -100,6 +100,7 @@ class FormScreen extends Screen {
     if (f.type === 'drcr') return v === 'Cr' ? 'Cr' : 'Dr';
     if (f.type === 'amount' && typeof v === 'number') return v ? LK.fmtAmount(v) : '';
     if (f.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return LK.fmtDateLong(v);
+    if (f.type === 'number' && typeof v === 'number') return v ? String(+v.toFixed(3)) : (f.showZero ? '0' : '');
     return String(v);
   }
   show() {
@@ -143,7 +144,12 @@ class FormScreen extends Screen {
       if (!raw.trim()) { this.values[f.key] = 0; return true; }
       const p = LK.parseAmount(raw); if (p === null) { Toast.show('Invalid amount', true); return false; }
       if (p < 0 && !f.allowNegative) { Toast.show('Enter a positive amount', true); return false; }
-      this.values[f.key] = p; inp.value = p ? LK.fmtAmount(p) : ''; return true;
+      this.values[f.key] = p; inp.value = p ? LK.fmtAmount(p) : ''; if (f.onChange) f.onChange(this); return true;
+    }
+    if (f.type === 'number') {
+      if (!raw.trim()) { if (f.required) { Toast.show(f.label + ' cannot be empty', true); return false; } this.values[f.key] = 0; return true; }
+      const v = LK.evalExpr(raw); if (v === null || v < 0) { Toast.show('Enter a valid number', true); return false; }
+      this.values[f.key] = v; inp.value = String(+v.toFixed(3)); if (f.onChange) f.onChange(this); return true;
     }
     if (f.type === 'date') {
       const d = LK.parseDate(raw, this.values[f.key] && /^\d{4}-/.test(this.values[f.key]) ? this.values[f.key] : LK.todayISO());
@@ -170,6 +176,7 @@ class FormScreen extends Screen {
       if (f.type === 'yesno') v = v === true || v === 'Yes';
       else if (f.type === 'drcr') v = v === 'Cr' ? 'Cr' : 'Dr';
       else if (f.type === 'amount') v = typeof v === 'number' ? v : (LK.parseAmount(v || '0') || 0);
+      else if (f.type === 'number') v = typeof v === 'number' ? v : (LK.evalExpr(v || '0') || 0);
       else if (typeof v === 'string') v = v.trim();
       out[f.key] = this.visible(f) ? v : (f.type === 'amount' ? 0 : v);
     }
@@ -178,7 +185,7 @@ class FormScreen extends Screen {
   async accept() {
     const cur = this.current(); if (cur && !this.commit(cur)) return;
     for (const f of this.visFields()) {
-      if (f.required && !String(this.values[f.key] || '').trim()) { Toast.show(f.label + ' cannot be empty', true); this.focusIdx(this.visFields().indexOf(f)); return; }
+      if (f.required && f.type !== 'number' && !String(this.values[f.key] || '').trim()) { Toast.show(f.label + ' cannot be empty', true); this.focusIdx(this.visFields().indexOf(f)); return; }
     }
     try {
       const r = await this.cfg.onAccept(this.parsed());
@@ -211,6 +218,7 @@ class FormScreen extends Screen {
   onKey(k, e) {
     const f = this.current(); if (!f) return false;
     const inp = this.inputs[f.key];
+    if (this.cfg.keys && this.cfg.keys[k]) { this.cfg.keys[k](this); return true; }
     if (k === 'Enter') { this.next(); return true; }
     if (k === 'Tab') { if (this.commit(f)) this.focusIdx(this.idx + 1); return true; }
     if (k === 'Shift+Tab') { this.prev(); return true; }
@@ -238,6 +246,121 @@ class FormScreen extends Screen {
       if (k.length === 1) return true;
     }
     if (k === 'Backspace' && !inp.value && this.idx > 0) { this.prev(); return true; }
+    return false;
+  }
+}
+
+/* ---------------------------------------------------------------- grid screen (bill of materials, price lists, price levels) */
+class GridScreen extends Screen {
+  /** cfg: { heading, sub, header:[{key,label,type:'select'|'date'|'number'|'text',list,required}], columns:[{key,label,type:'select'|'number'|'amount'|'text',list,w,cls,visible}],
+            values, rows, onHeaderDone(screen), onAccept(values, rows), info } */
+  constructor(title, cfg) {
+    super(title); this.cfg = cfg; this.values = Object.assign({}, cfg.values || {}); this.rows = (cfg.rows || []).map(r => Object.assign({}, r));
+    this.lp = new ListPanel(); this.cur = null; this.dirty = false;
+  }
+  cols() { return this.cfg.columns.filter(c => !c.visible || c.visible(this)); }
+  blank() { const r = {}; for (const c of this.cfg.columns) r[c.key] = c.type === 'amount' || c.type === 'number' ? null : ''; return r; }
+  normalize() {
+    const k = this.cfg.columns[0].key;
+    for (let i = this.rows.length - 2; i >= 0; i--) if (!this.rows[i][k]) this.rows.splice(i, 1);
+    if (!this.rows.length || this.rows[this.rows.length - 1][k]) this.rows.push(this.blank());
+  }
+  order() {
+    const o = (this.cfg.header || []).map(f => 'h.' + f.key);
+    const k = this.cfg.columns[0].key;
+    this.rows.forEach((r, n) => { o.push('r' + n + '.' + k); if (r[k]) for (const c of this.cols().slice(1)) o.push('r' + n + '.' + c.key); });
+    return o;
+  }
+  parse(fid) { if (fid.startsWith('h.')) return { h: true, key: fid.slice(2), def: this.cfg.header.find(f => f.key === fid.slice(2)) }; const m = /^r(\d+)\.(\w+)$/.exec(fid); return { n: +m[1], key: m[2], def: this.cfg.columns.find(c => c.key === m[2]) }; }
+  fmt(def, v) {
+    if (v === null || v === undefined || v === '') return '';
+    if (def.type === 'amount') return LK.fmtAmount(v);
+    if (def.type === 'number') return String(+Number(v).toFixed(3));
+    if (def.type === 'date') return LK.fmtDateLong(v);
+    return String(v);
+  }
+  mount() { this.root = h('div', { class: 'screen-body' }); this.el.appendChild(this.root); this.el.appendChild(this.lp.el); }
+  show() { this.render(); }
+  render() {
+    this.normalize();
+    const inp = (fid, def, v) => h('input', { class: 'finput' + (def.type === 'amount' || def.type === 'number' ? ' amt' : '') + (def.cls ? ' ' + def.cls : ''), value: this.fmt(def, v), dataset: { fid }, autocomplete: 'off', spellcheck: 'false',
+      oninput: e => { this.dirty = true; if (def.type === 'select' && this.lp.open) this.lp.setFilter(e.target.value); }, onmousedown: () => setTimeout(() => this.focus(fid), 0) });
+    const form = h('div', { class: 'form' }, h('div', { class: 'form-head' }, h('div', { class: 'rep-title', text: this.cfg.heading || this.title }), h('div', { class: 'muted', text: this.cfg.sub || '' })));
+    for (const f of this.cfg.header || []) form.appendChild(h('div', { class: 'frow' }, h('label', { text: f.label }), h('div', { class: 'fval' }, inp('h.' + f.key, f, this.values[f.key]))));
+    if (this.cfg.info) form.appendChild(h('div', { class: 'muted', style: { margin: '6px 0' }, text: this.cfg.info(this) }));
+    const cols = this.cols();
+    const tb = h('tbody');
+    this.rows.forEach((r, n) => tb.appendChild(h('tr', null, cols.map((c, i) => h('td', { class: c.type === 'amount' || c.type === 'number' ? 'amt' : '' }, i === 0 || r[cols[0].key] ? inp('r' + n + '.' + c.key, c, r[c.key]) : null)))));
+    form.appendChild(h('table', { class: 'vtable', style: { marginTop: '10px' } }, h('thead', null, h('tr', null, cols.map(c => h('th', { class: c.type === 'amount' || c.type === 'number' ? 'amt' : '', style: c.w ? { width: c.w } : null, text: c.label })))), tb));
+    this.root.innerHTML = ''; this.root.appendChild(form);
+    App.chrome();
+  }
+  input(fid) { return this.root.querySelector('[data-fid="' + fid + '"]'); }
+  focus(fid) {
+    const o = this.order(); fid = fid || this.cur || o[0]; if (!o.includes(fid)) fid = o[0];
+    const el = this.input(fid); if (!el) return;
+    this.cur = fid; el.focus(); el.select();
+    const p = this.parse(fid);
+    if (p.def.type === 'select') {
+      const L = p.def.list(this);
+      const items = (!p.h && p.key === this.cfg.columns[0].key) ? [{ label: 'End of List', eol: true }].concat(L.items) : L.items;
+      this.lp.show({ title: L.title, items, filter: '', selectLabel: el.value || (!p.h && this.rows.some(r => r[this.cfg.columns[0].key]) ? 'End of List' : ''), onClickPick: it => { el.value = it.label; this.enter(); } });
+    } else this.lp.hide();
+  }
+  async enter() {
+    const fid = this.cur; const el = this.input(fid); const p = this.parse(fid); const raw = el.value.trim();
+    let v;
+    if (p.def.type === 'select') {
+      const it = raw ? this.lp.resolve(raw) : this.lp.current();
+      if (!p.h && p.key === this.cfg.columns[0].key && (!raw ? (!it || it.eol) : (it && it.eol))) {
+        if (raw === '' && this.rows[p.n][p.key] && p.n < this.rows.length - 1) { this.focus(this.next(fid)); return; }
+        if (it && it.eol && this.rows[p.n][p.key]) this.rows.splice(p.n, 1);
+        this.render(); return this.askAccept();
+      }
+      if (!it || it.eol) { if (!raw && p.h && !p.def.required) v = ''; else { Toast.show('Select from the list', true); return; } } else v = it.label;
+    } else if (p.def.type === 'amount') { v = raw ? LK.parseAmount(raw) : 0; if (v === null || v < 0) { Toast.show('Enter a valid amount', true); return; } }
+    else if (p.def.type === 'number') { v = raw ? LK.evalExpr(raw) : 0; if (v === null || v < 0) { Toast.show('Enter a valid number', true); return; } if (p.def.required && !v) { Toast.show(p.def.label + ' cannot be zero', true); return; } }
+    else if (p.def.type === 'date') { v = LK.parseDate(raw, this.values[p.key] || App.date()); if (!v) { Toast.show('Invalid date', true); return; } }
+    else {
+      v = raw;
+      if (!p.h && p.key === this.cfg.columns[0].key && !raw) { if (this.rows[p.n][p.key] && p.n < this.rows.length - 1) { this.focus(this.next(fid)); return; } return this.askAccept(); }
+      if (p.def.required && !raw) { Toast.show(p.def.label + ' cannot be empty', true); return; }
+    }
+    this.dirty = true;
+    if (p.h) {
+      this.values[p.key] = v;
+      const lastHeader = fid === 'h.' + this.cfg.header[this.cfg.header.length - 1].key;
+      if (lastHeader && this.cfg.onHeaderDone) this.cfg.onHeaderDone(this);
+    } else {
+      this.rows[p.n][p.key] = v;
+      if (p.def.onSet) p.def.onSet(this.rows[p.n], this);
+    }
+    this.render();
+    this.focus(this.next(fid));
+  }
+  next(fid) { const o = this.order(); return o[Math.min(o.length - 1, o.indexOf(fid) + 1)]; }
+  prev(fid) { const o = this.order(); return o[Math.max(0, o.indexOf(fid) - 1)]; }
+  async askAccept() { if (await Dialog.confirm('Accept?', 'Accept?')) this.accept(); else this.focus(); }
+  async accept() {
+    try {
+      const rows = this.rows.filter(r => r[this.cfg.columns[0].key]);
+      await this.cfg.onAccept(this.values, rows);
+      this.dirty = false; App.pop();
+    } catch (e) { Toast.show(e.message, true); this.focus(); }
+  }
+  async escape() { if (this.dirty && !(await Dialog.confirm('Quit without saving?', 'Quit?'))) { this.focus(); return; } App.pop(); }
+  buttons() { return [{ key: 'Ctrl+A', label: 'Accept', run: () => this.accept() }, { key: 'Ctrl+D', label: 'Remove Line', run: () => { const p = this.cur && this.parse(this.cur); if (p && !p.h) { this.rows.splice(p.n, 1); this.dirty = true; this.render(); this.focus(); } } }]; }
+  bottom() { return [{ key: 'A', label: 'Accept (Ctrl+A)', run: () => this.accept() }]; }
+  onKey(k) {
+    const fid = this.cur; if (!fid) return false;
+    const p = this.parse(fid);
+    const isList = p.def.type === 'select' && this.lp.open;
+    if (k === 'Enter' || k === 'Tab') { this.enter(); return true; }
+    if (k === 'Escape') { this.escape(); return true; }
+    if (isList && k === 'ArrowDown') { this.lp.move(1); return true; }
+    if (isList && k === 'ArrowUp') { this.lp.move(-1); return true; }
+    if (k === 'Shift+Tab' || k === 'ArrowUp') { this.focus(this.prev(fid)); return true; }
+    if (k === 'Backspace') { const el = this.input(fid); if (el && !el.value && fid !== this.order()[0]) { this.focus(this.prev(fid)); return true; } }
     return false;
   }
 }

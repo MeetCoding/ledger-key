@@ -166,25 +166,35 @@
     { name: 'Payment', abbr: 'Pymt', key: 'F5', header: 'Cr', headerLabel: 'Account', single: true },
     { name: 'Receipt', abbr: 'Rcpt', key: 'F6', header: 'Dr', headerLabel: 'Account', single: true },
     { name: 'Journal', abbr: 'Jrnl', key: 'F7', header: null, single: false },
-    { name: 'Sales', abbr: 'Sale', key: 'F8', header: 'Dr', headerLabel: "Party A/c name", single: true, ref: 'Reference no.' },
-    { name: 'Purchase', abbr: 'Purc', key: 'F9', header: 'Cr', headerLabel: "Party A/c name", single: true, ref: 'Supplier Invoice No.' },
-    { name: 'Debit Note', abbr: 'D/Note', key: 'Alt+F5', header: 'Dr', headerLabel: "Party A/c name", single: true, ref: 'Original Invoice No.' },
-    { name: 'Credit Note', abbr: 'C/Note', key: 'Alt+F6', header: 'Cr', headerLabel: "Party A/c name", single: true, ref: 'Original Invoice No.' }
+    { name: 'Sales', abbr: 'Sale', key: 'F8', header: 'Dr', headerLabel: "Party A/c name", single: true, ref: 'Reference no.', inv: 'out', allocLabel: 'Sales ledger', priceSide: 'sale' },
+    { name: 'Purchase', abbr: 'Purc', key: 'F9', header: 'Cr', headerLabel: "Party A/c name", single: true, ref: 'Supplier Invoice No.', inv: 'in', allocLabel: 'Purchase ledger', priceSide: 'purchase' },
+    { name: 'Debit Note', abbr: 'D/Note', key: 'Alt+F5', header: 'Dr', headerLabel: "Party A/c name", single: true, ref: 'Original Invoice No.', inv: 'out', allocLabel: 'Purchase ledger', priceSide: 'purchase' },
+    { name: 'Credit Note', abbr: 'C/Note', key: 'Alt+F6', header: 'Cr', headerLabel: "Party A/c name", single: true, ref: 'Original Invoice No.', inv: 'in', allocLabel: 'Sales ledger', priceSide: 'sale' },
+    // inventory vouchers (no accounting entries)
+    { name: 'Stock Journal', abbr: 'Stk Jrnl', key: 'Alt+F7', invOnly: true, inv: 'both', special: 'sj' },
+    { name: 'Physical Stock', abbr: 'Phys Stk', key: 'Ctrl+F7', invOnly: true, inv: 'phys', special: 'phys' },
+    { name: 'Delivery Note', abbr: 'Dely Nt', key: 'Alt+F8', invOnly: true, inv: 'out', headerLabel: 'Party A/c name', ref: 'Order No.', priceSide: 'sale' },
+    { name: 'Receipt Note', abbr: 'Rcpt Nt', key: 'Alt+F9', invOnly: true, inv: 'in', headerLabel: 'Party A/c name', ref: 'Supplier Ref.', priceSide: 'purchase' },
+    { name: 'Rejection Out', abbr: 'Rej Out', key: 'Ctrl+F5', invOnly: true, inv: 'out', headerLabel: 'Party A/c name', ref: 'Original Ref.', priceSide: 'purchase' },
+    { name: 'Rejection In', abbr: 'Rej In', key: 'Ctrl+F6', invOnly: true, inv: 'in', headerLabel: 'Party A/c name', ref: 'Original Ref.', priceSide: 'sale' },
+    { name: 'Material In', abbr: 'Mat In', key: null, invOnly: true, inv: 'in', headerLabel: 'Party A/c name', ref: 'Reference no.', priceSide: 'purchase' },
+    { name: 'Material Out', abbr: 'Mat Out', key: null, invOnly: true, inv: 'out', headerLabel: 'Party A/c name', ref: 'Reference no.', priceSide: 'sale' }
   ];
   const BASE_BY_NAME = Object.fromEntries(VOUCHER_BASES.map(b => [b.name, b]));
 
   function newCompanyData(info) {
     const fyStart = info.fyStart || iso(new Date().getFullYear(), 4, 1);
     const data = {
-      format: 'ledgerkey-company', version: 1, seq: 0,
+      format: 'ledgerkey-company', version: 2, seq: 0,
       company: {
         name: info.name, mailingName: info.mailingName || info.name, address: info.address || '', state: info.state || '',
         country: info.country || 'India', pincode: info.pincode || '', phone: info.phone || '', mobile: info.mobile || '',
         email: info.email || '', website: info.website || '', fyStart, booksFrom: info.booksFrom || fyStart,
         currencySymbol: info.currencySymbol || '₹', currencyName: info.currencyName || 'INR', createdAt: new Date().toISOString()
       },
-      features: { warnNegativeCash: true, showCurBal: true, doubleEntryJournalOnly: true },
-      groups: [], ledgers: [], voucherTypes: [], vouchers: [], editLog: []
+      features: Object.assign({ warnNegativeCash: true, showCurBal: true }, INV_FEATURES, { maintainInventory: true }),
+      groups: [], ledgers: [], voucherTypes: [], vouchers: [], editLog: [],
+      units: [], stockGroups: [], stockCategories: [], godowns: [], items: [], priceLevels: [], priceLists: []
     };
     const nid = () => 'g' + (++data.seq);
     const byName = {};
@@ -201,6 +211,23 @@
     for (const b of VOUCHER_BASES) {
       data.voucherTypes.push({ id: 't' + (++data.seq), name: b.name, base: b.name, abbr: b.abbr, predefined: true, active: true });
     }
+    data.godowns.push({ id: 'w' + (++data.seq), name: 'Main Location', alias: '', parentId: null, predefined: true });
+    return data;
+  }
+  const INV_FEATURES = { maintainInventory: false, integrateInventory: true, multiGodowns: false, batches: false, bom: false, discountColumn: false,
+    priceLevels: false, trackingNumbers: false, warnNegativeStock: true };
+
+  /** Upgrade company files written by older versions. */
+  function migrate(data) {
+    if (!data.version || data.version < 2) {
+      data.features = Object.assign({}, INV_FEATURES, data.features || {});
+      for (const k of ['units', 'stockGroups', 'stockCategories', 'godowns', 'items', 'priceLevels', 'priceLists']) data[k] = data[k] || [];
+      for (const b of VOUCHER_BASES) {
+        if (!data.voucherTypes.some(t => t.base === b.name && t.predefined)) data.voucherTypes.push({ id: 't' + (++data.seq), name: b.name, base: b.name, abbr: b.abbr, predefined: true, active: true });
+      }
+      if (!data.godowns.some(g => g.predefined)) data.godowns.push({ id: 'w' + (++data.seq), name: 'Main Location', alias: '', parentId: null, predefined: true });
+      data.version = 2;
+    }
     return data;
   }
 
@@ -211,7 +238,7 @@
 
   class Books {
     constructor(data) {
-      this.d = data;
+      this.d = migrate(data);
       this.d.editLog = this.d.editLog || [];
       this.d.features = this.d.features || {};
       this.reindex();
@@ -239,6 +266,7 @@
         while (p.parentId && guard++ < 100) p = this.gById.get(p.parentId);
         this._primary.set(g.id, p);
       }
+      if (this.reindexInv) this.reindexInv();
     }
 
     nextId(prefix) { return prefix + (++this.d.seq); }
@@ -323,7 +351,7 @@
     }
     cleanLedgerFields(f) {
       const out = {};
-      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
+      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo', 'priceLevel']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
       return out;
     }
     createLedger(f) {
@@ -384,6 +412,12 @@
       if (!t) throw new LedgerError('Voucher type not found');
       if (!v.date || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) throw new LedgerError('Invalid date');
       if (v.date < this.company.booksFrom) throw new LedgerError('Date is before the books beginning date (' + fmtDateLong(this.company.booksFrom) + ')');
+      const base = BASE_BY_NAME[t.base];
+      if (v.items && v.items.length && this.validateItems) this.validateItems(v, base);
+      if (base && base.invOnly) {
+        if (!v.items || !v.items.length) throw new LedgerError('Enter at least one stock item');
+        return [];
+      }
       const entries = (v.entries || []).filter(e => e.amount !== 0);
       if (entries.length < 2) throw new LedgerError('A voucher needs at least one debit and one credit entry');
       for (const e of entries) {
@@ -404,18 +438,24 @@
         rec = this.voucher(v.id);
         const typeChanged = rec.typeId !== v.typeId;
         Object.assign(rec, { typeId: v.typeId, date: v.date, ref: v.ref || '', narration: v.narration || '', entries: entries.map(e => ({ ledgerId: e.ledgerId, amount: e.amount })),
-          mode: v.mode || 'double', optional: !!v.optional, updatedAt: now });
+          mode: v.mode || 'double', optional: !!v.optional, updatedAt: now }, this.extraFields(v));
         this.renumber(rec.typeId); if (typeChanged) this.d.voucherTypes.forEach(t => this.renumber(t.id));
         this.log('Altered', 'Voucher', rec.id, this.voucherLabel(rec));
       } else {
         rec = { id: this.nextId('v'), typeId: v.typeId, number: 0, date: v.date, ref: v.ref || '', narration: v.narration || '',
           entries: entries.map(e => ({ ledgerId: e.ledgerId, amount: e.amount })), mode: v.mode || 'double', optional: !!v.optional,
           cancelled: false, seq: this.d.seq, createdAt: now, updatedAt: now };
+        Object.assign(rec, this.extraFields(v));
         this.d.vouchers.push(rec); this.vById.set(rec.id, rec);
         this.renumber(rec.typeId);
         this.log('Created', 'Voucher', rec.id, this.voucherLabel(rec));
       }
       return rec;
+    }
+    extraFields(v) {
+      const items = (v.items || []).map(x => ({ itemId: x.itemId, godownId: x.godownId, batch: x.batch || '', qty: x.qty, rate: x.rate || 0, discBp: x.discBp || 0,
+        amount: x.amount || 0, dir: x.dir, mfg: x.mfg || '', expiry: x.expiry || '' }));
+      return { items, partyId: v.partyId || null, allocLedgerId: v.allocLedgerId || null, trackRef: v.trackRef || '', priceLevel: v.priceLevel || '' };
     }
     /** Automatic numbering: vouchers of a type are numbered 1..n in date order (cancelled vouchers keep their place). */
     renumber(typeId) {
@@ -434,7 +474,10 @@
       this.log('Cancelled', 'Voucher', id, this.voucherLabel(v));
     }
     voucherLabel(v) { const t = this.vtype(v.typeId); return (t ? t.name : '?') + ' No. ' + (v.number || '') + ' dated ' + fmtDate(v.date); }
-    voucherTotal(v) { return v.entries.filter(e => e.amount > 0).reduce((s, e) => s + e.amount, 0); }
+    voucherTotal(v) {
+      const t = v.entries.filter(e => e.amount > 0).reduce((s, e) => s + e.amount, 0);
+      return t || (v.items || []).filter(x => x.dir !== 'in' || !(v.items || []).some(y => y.dir === 'out')).reduce((s, x) => s + (x.amount || 0), 0);
+    }
     counts(v) { return !v.cancelled && !v.optional; }
     lastEntryDate() { let m = null; for (const v of this.d.vouchers) if (!m || v.date > m) m = v.date; return m; }
     nextNumber(typeId, date) {
@@ -474,9 +517,14 @@
       for (const b of map.values()) b.closing = b.opening + b.dr - b.cr;
       return map;
     }
-    openingDifference() { return this.d.ledgers.reduce((s, l) => s + (this.isRevenueLedger(l) ? 0 : (l.opening || 0)), 0); }
+    openingDifference() {
+      const led = this.d.ledgers.reduce((s, l) => s + (this.isRevenueLedger(l) ? 0 : (l.opening || 0)), 0);
+      return led + (this.stockIntegrated() ? this.stockAt(addDays(this.company.booksFrom, -1)) : 0);
+    }
+    /** True when inventory values replace stock ledgers in the financial statements. */
+    stockIntegrated() { const f = this.d.features; return !!(f.maintainInventory && f.integrateInventory && this.stockAt && this.d.items && this.d.items.length); }
 
-    groupTotals(bal) {
+    groupTotals(bal, stockAmount) {
       // aggregate closing/opening/dr/cr per group (including descendants)
       const tot = new Map(this.d.groups.map(g => [g.id, { opening: 0, dr: 0, cr: 0, closing: 0 }]));
       for (const b of bal.values()) {
@@ -486,32 +534,39 @@
           gid = this.group(gid).parentId;
         }
       }
+      if (stockAmount) {
+        let g = this.groupByName('Stock-in-Hand'), guard = 0;
+        while (g && guard++ < 100) { tot.get(g.id).closing += stockAmount; g = g.parentId ? this.group(g.parentId) : null; }
+      }
       return tot;
     }
 
+    /** Profit & Loss for the period: income and expenses moved within [from, to], plus opening/closing stock when inventory is integrated. */
     profitLoss(from, to) {
       const bal = this.balances(from, to); const tot = this.groupTotals(bal);
       const prim = this.groupChildren(null);
       const trading = { dr: [], cr: [] }, pl = { dr: [], cr: [] };
+      const stock = this.stockIntegrated() ? { opening: this.stockAt(addDays(from, -1)), closing: this.stockAt(to) } : null;
       for (const g of prim) {
         if (g.nature !== 'I' && g.nature !== 'E') continue;
-        const amt = tot.get(g.id).closing; // +Dr
+        const t = tot.get(g.id); const amt = t.dr - t.cr; // movement within the period, +Dr
         const side = g.nature === 'E' ? 'dr' : 'cr';
         const value = side === 'dr' ? amt : -amt;
         const row = { groupId: g.id, name: g.name, amount: value };
         if (!amt && !this.groupHasLedgers(g.id)) continue;
         (g.affectsGP ? trading : pl)[side].push(row);
       }
+      if (stock) { trading.dr.unshift({ stock: 'opening', name: 'Opening Stock', amount: stock.opening }); trading.cr.push({ stock: 'closing', name: 'Closing Stock', amount: stock.closing }); }
       const sum = a => a.reduce((s, r) => s + r.amount, 0);
       const grossProfit = sum(trading.cr) - sum(trading.dr);
       const netProfit = grossProfit + sum(pl.cr) - sum(pl.dr);
-      return { from, to, trading, pl, grossProfit, netProfit, bal, tot };
+      return { from, to, trading, pl, grossProfit, netProfit, bal, tot, stock };
     }
     groupHasLedgers(gid) { const set = this.groupsUnder(gid); return this.d.ledgers.some(l => set.has(l.groupId)); }
 
     balanceSheet(from, to) {
       const P = this.profitLoss(from, to);
-      const { bal, tot } = P;
+      const bal = P.bal; const tot = P.stock ? this.groupTotals(bal, P.stock.closing) : P.tot;
       const liabilities = [], assets = [];
       for (const g of this.groupChildren(null)) {
         if (g.nature !== 'A' && g.nature !== 'L') continue;
@@ -521,18 +576,26 @@
         else assets.push({ groupId: g.id, name: g.name, amount: amt });
       }
       const pnlLedger = this.d.ledgers.find(l => l.isPnL);
-      const pnlOpening = pnlLedger ? -bal.get(pnlLedger.id).closing : 0; // credit = profit
+      // opening = earlier years (in the P&L ledger) + profit earned in this financial year before `from`
+      let revOpening = 0; for (const b of bal.values()) if (b.rev) revOpening += b.opening;
+      let pnlOpening = (pnlLedger ? -bal.get(pnlLedger.id).closing : 0) - revOpening;
+      if (P.stock) pnlOpening += P.stock.opening - this.stockAt(addDays(this.company.booksFrom, -1));
       const diff = this.openingDifference();
       const pnl = { opening: pnlOpening, current: P.netProfit, total: pnlOpening + P.netProfit, ledgerId: pnlLedger && pnlLedger.id };
       const sum = a => a.reduce((s, r) => s + r.amount, 0);
       let liabTotal = sum(liabilities) + pnl.total, assetTotal = sum(assets);
       let diffSide = null;
       if (diff > 0) { liabTotal += diff; diffSide = 'L'; } else if (diff < 0) { assetTotal += -diff; diffSide = 'A'; }
-      return { from, to, liabilities, assets, pnl, diff, diffSide, liabTotal, assetTotal, P };
+      return { from, to, liabilities, assets, pnl, diff, diffSide, liabTotal, assetTotal, P, tot };
     }
 
     trialBalance(from, to) {
-      const bal = this.balances(from, to); const tot = this.groupTotals(bal);
+      const bal = this.balances(from, to);
+      // with integrated inventory the TB carries the opening stock of the financial year; earlier years' stock profit sits in P&L A/c
+      const integ = this.stockIntegrated();
+      const fyOpenStock = integ ? this.stockAt(addDays(this.fyStart(from), -1)) : 0;
+      const tot = this.groupTotals(bal, fyOpenStock);
+      const pnlAdj = integ ? -(fyOpenStock - this.stockAt(addDays(this.company.booksFrom, -1))) : 0;
       const rows = [];
       for (const g of this.groupChildren(null)) {
         const t = tot.get(g.id);
@@ -540,12 +603,12 @@
         rows.push({ kind: 'group', id: g.id, name: g.name, closing: t.closing });
       }
       const pnlLedger = this.d.ledgers.find(l => l.isPnL);
-      if (pnlLedger) { const b = bal.get(pnlLedger.id); if (b.closing || b.dr || b.cr) rows.push({ kind: 'ledger', id: pnlLedger.id, name: pnlLedger.name, closing: b.closing }); }
+      if (pnlLedger) { const b = bal.get(pnlLedger.id); if (b.closing || b.dr || b.cr || pnlAdj) rows.push({ kind: 'ledger', id: pnlLedger.id, name: pnlLedger.name, closing: b.closing + pnlAdj }); }
       const diff = this.openingDifference();
       let dr = 0, cr = 0;
       for (const r of rows) { if (r.closing > 0) dr += r.closing; else cr -= r.closing; }
       if (diff > 0) cr += diff; else if (diff < 0) dr -= diff;
-      return { from, to, rows, diff, totalDr: dr, totalCr: cr, bal, tot };
+      return { from, to, rows, diff, totalDr: dr, totalCr: cr, bal, tot, openingStock: fyOpenStock };
     }
 
     groupSummary(gid, from, to) {
@@ -605,8 +668,10 @@
         if (filter.typeId && v.typeId !== filter.typeId) continue;
         if (filter.optionalOnly && !v.optional) continue;
         const line = this.dayBookLine(v);
-        rows.push({ voucherId: v.id, date: v.date, particulars: line.ledger, type: t.name, number: v.number, amount: v.cancelled ? 0 : line.amount,
-          cancelled: v.cancelled, optional: v.optional, narration: v.narration, total: this.voucherTotal(v) });
+        const row = { voucherId: v.id, date: v.date, particulars: line.ledger, type: t.name, number: v.number, amount: v.cancelled ? 0 : line.amount,
+          cancelled: v.cancelled, optional: v.optional, narration: v.narration, total: this.voucherTotal(v) };
+        if (!v.entries.length && v.items && v.items.length && this.inventoryLine) Object.assign(row, this.inventoryLine(v));
+        rows.push(row);
       }
       return rows;
     }
@@ -618,7 +683,7 @@
       const end = to.slice(0, 7);
       let guard = 0;
       while (cur <= end && guard++ < 240) {
-        months.push({ key: cur, count: 0, dr: 0, cr: 0 });
+        months.push({ key: cur, count: 0, dr: 0, cr: 0, value: 0 });
         let [y, m] = cur.split('-').map(Number); m++; if (m > 12) { m = 1; y++; }
         cur = y + '-' + pad(m);
       }
@@ -627,7 +692,7 @@
         if (v.date < from || v.date > to || !this.counts(v)) continue;
         if (this.vtype(v.typeId).base !== base) continue;
         const m = idx.get(v.date.slice(0, 7)); if (!m) continue;
-        m.count++;
+        m.count++; m.value += this.voucherTotal(v);
         const line = this.dayBookLine(v);
         if (line.amount > 0) m.dr += line.amount; else m.cr -= line.amount;
       }
@@ -643,13 +708,14 @@
 
     ratios(from, to) {
       const B = this.balanceSheet(from, to);
-      const tot = B.P.tot;
+      const tot = B.tot;
       const g = name => { const x = this.groupByName(name); return x ? tot.get(x.id).closing : 0; };
       const ca = g('Current Assets'), cl = -g('Current Liabilities');
       const stock = g('Stock-in-Hand');
       const loans = -g('Loans (Liability)');
       const capital = -g('Capital Account');
-      const sales = -g('Sales Accounts'), purchases = g('Purchase Accounts');
+      const mv = name => { const x = this.groupByName(name); if (!x) return 0; const t = B.P.tot.get(x.id); return t.dr - t.cr; };
+      const sales = -mv('Sales Accounts'), purchases = mv('Purchase Accounts');
       const np = B.P.netProfit, gp = B.P.grossProfit;
       const days = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1);
       const ratio = (a, b) => b ? a / b : null;
@@ -784,6 +850,8 @@
       catch (e) { sum.skipped.push('Ledger "' + name + '": ' + e.message); }
     }
 
+    if (LK_HOOKS.xmlMasters) LK_HOOKS.xmlMasters(books, doc, sum, { xmlFindAll, xmlText, xmlChild, xmlNum, yes, nameOf });
+
     for (const n of xmlFindAll(doc, 'VOUCHERTYPE')) {
       const name = nameOf(n); if (!name || books.vtypeByName(name)) continue;
       const parent = xmlText(n, 'PARENT');
@@ -814,9 +882,11 @@
       }
       if (bad) { sum.skipped.push('Voucher ' + label + ': ' + bad); continue; }
       const cancelled = yes(xmlText(n, 'ISCANCELLED'));
+      let inv = null;
+      if (LK_HOOKS.xmlVoucherItems) { try { inv = LK_HOOKS.xmlVoucherItems(books, n, t, { xmlFindAll, xmlText, xmlChild, xmlNum, yes }); } catch (e) { sum.skipped.push('Voucher ' + label + ': ' + e.message); continue; } }
       try {
-        const v = books.saveVoucher({ typeId: t.id, date, ref: xmlText(n, 'REFERENCE'), narration: xmlText(n, 'NARRATION'), entries,
-          mode: 'double', optional: yes(xmlText(n, 'ISOPTIONAL')) });
+        const v = books.saveVoucher(Object.assign({ typeId: t.id, date, ref: xmlText(n, 'REFERENCE'), narration: xmlText(n, 'NARRATION'), entries,
+          mode: inv && inv.items.length && entries.length ? 'item' : 'double', optional: yes(xmlText(n, 'ISOPTIONAL')) }, inv || {}));
         if (cancelled) books.cancelVoucher(v.id);
         sum.vouchers++;
       } catch (e) { sum.skipped.push('Voucher ' + label + ': ' + e.message); }
@@ -824,7 +894,9 @@
     return sum;
   }
 
+  const LK_HOOKS = {};
   const LK = {
+    HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
     MONTHS, WEEKDAYS, NATURE, PRIMARY_GROUPS, SUB_GROUPS, VOUCHER_BASES, BASE_BY_NAME,
     evalExpr, parseAmount, fmtAmount, fmtDrCr, parseDate, fmtDate, fmtDateLong, weekday, todayISO, addDays, addYears, fyStartOf, fyEndOf,
     newCompanyData, Books, LedgerError, parseXml, importTallyXml, norm

@@ -49,7 +49,7 @@ class GatewayScreen extends MenuScreen {
         }
         box.appendChild(h('div', { class: 'sect' }, t1)); box.appendChild(h('div', { class: 'sect' }, t2));
         const n = b.d.vouchers.length, nl = b.d.ledgers.length;
-        box.appendChild(h('div', { class: 'muted', text: nl + ' ledgers · ' + n + ' vouchers · ' + b.d.groups.length + ' groups' }));
+        box.appendChild(h('div', { class: 'muted', text: nl + ' ledgers · ' + n + ' vouchers · ' + b.d.groups.length + ' groups' + (b.d.features.maintainInventory ? ' · ' + b.d.items.length + ' stock items' : '') }));
         return box;
       },
       sections: () => [
@@ -57,7 +57,7 @@ class GatewayScreen extends MenuScreen {
         { header: 'Transactions', items: [{ label: 'Vouchers', mn: 'V', run: () => Actions.newVoucher() }, { label: 'Day Book', mn: 'K', run: () => App.push(Reports.dayBook()) }] },
         { header: 'Utilities', items: [{ label: 'Banking', mn: 'N', off: true, offMsg: OFF.banking }] },
         { header: 'Reports', items: [{ label: 'Balance Sheet', mn: 'B', run: () => App.push(Reports.balanceSheet()) }, { label: 'Profit & Loss A/c', mn: 'P', run: () => App.push(Reports.profitLoss()) },
-          { label: 'Stock Summary', mn: 'S', off: true, offMsg: OFF.inventory }, { label: 'Ratio Analysis', mn: 'R', run: () => App.push(Reports.ratios()) }] },
+          { label: 'Stock Summary', mn: 'S', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(Reports.stockSummary()) }, { label: 'Ratio Analysis', mn: 'R', run: () => App.push(Reports.ratios()) }] },
         { gap: true, items: [{ label: 'Display More Reports', mn: 'D', run: () => App.push(moreReportsMenu()) }, { label: 'Dashboard', mn: 'G', off: true, offMsg: 'Dashboard arrives in v0.9' }] },
         { gap: true, items: [{ label: 'Quit', mn: 'Q', run: () => App.quitPrompt() }] }
       ]
@@ -79,7 +79,15 @@ function mastersMenu(mode) {
         { label: 'Ledger', mn: 'L', run: () => create ? Actions.createLedger() : Actions.chooseLedger('Alter Ledger').then(l => l && Actions.alterLedger(l.id)) },
         { label: 'Currency', mn: 'U', off: true, offMsg: OFF.currency },
         { label: 'Voucher Type', mn: 'V', run: () => create ? Actions.createVoucherType() : Actions.chooseVoucherType().then(t => t && Actions.alterVoucherType(t.id)) }] },
-      { header: 'Inventory Masters', items: ['Stock Group', 'Stock Category', 'Stock Item', 'Unit', 'Godown'].map(l => ({ label: l, off: true, offMsg: OFF.inventory })) },
+      { header: 'Inventory Masters', items: [
+        { label: 'Stock Group', mn: 'K', off: invOff(), offMsg: INV_OFF_MSG, run: () => create ? Actions.createStockGroup() : Actions.chooseStockGroup('Alter Stock Group').then(g => g && Actions.alterStockGroup(g.id)) },
+        { label: 'Stock Category', mn: 'T', off: invOff(), offMsg: INV_OFF_MSG, run: () => create ? Actions.createStockCategory() : Actions.chooseCategory().then(c => c && Actions.alterStockCategory(c.id)) },
+        { label: 'Stock Item', mn: 'I', off: invOff(), offMsg: INV_OFF_MSG, run: () => create ? Actions.createItem() : Actions.chooseItem('Alter Stock Item').then(it => it && Actions.alterItem(it.id)) },
+        { label: 'Unit', mn: 'N', off: invOff(), offMsg: INV_OFF_MSG, run: () => create ? Actions.createUnit() : Actions.chooseUnit().then(u => u && Actions.alterUnit(u.id)) },
+        { label: 'Godown', mn: 'W', off: invOff(), offMsg: INV_OFF_MSG, run: () => create ? Actions.createGodown() : Actions.chooseGodown().then(g => g && Actions.alterGodown(g.id)) },
+        { label: 'Price Levels', mn: 'P', off: invOff() || !App.books.d.features.priceLevels, offMsg: 'Turn on "Use price levels" in F11', run: () => Actions.priceLevels() },
+        { label: 'Price List', mn: 'R', off: invOff() || !App.books.d.features.priceLevels, offMsg: 'Turn on "Use price levels" in F11', run: () => Actions.priceList() },
+        { label: 'Bill of Materials', mn: 'B', off: invOff() || !App.books.d.features.bom, offMsg: 'Turn on "Use bill of materials" in F11', run: () => Actions.chooseItem('Bill of Materials for').then(it => it && Actions.bom(it.id)) }] },
       { header: 'Statutory Masters', items: [{ label: 'GST Registration', off: true, offMsg: OFF.gst }, { label: 'GST Classification', off: true, offMsg: OFF.gst }] }
     ]
   });
@@ -88,7 +96,7 @@ function chartMenu() {
   return new MenuScreen('Chart of Accounts', { menuTitle: 'Chart of Accounts', sections: () => [{ items: [
     { label: 'Groups and Ledgers', mn: 'G', run: () => App.push(Reports.chartGroups()) },
     { label: 'Voucher Types', mn: 'V', run: () => App.push(Reports.chartVoucherTypes()) },
-    { label: 'Stock Items', mn: 'S', off: true, offMsg: OFF.inventory }] }] });
+    { label: 'Stock Items', mn: 'S', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(Reports.chartItems()) }] }] });
 }
 function moreReportsMenu() {
   return new MenuScreen('Display More Reports', { menuTitle: 'Display More Reports', sections: () => [
@@ -100,7 +108,8 @@ function moreReportsMenu() {
       { label: 'Statements of Accounts', mn: 'S', run: () => App.push(statementsMenu()) },
       { label: 'Exception Reports', mn: 'E', run: () => App.push(exceptionMenu()) },
       { label: 'Edit Log', mn: 'L', run: () => App.push(Reports.editLog()) }] },
-    { header: 'Inventory', items: [{ label: 'Inventory Books', off: true, offMsg: OFF.inventory }, { label: 'Statements of Inventory', off: true, offMsg: OFF.inventory }] },
+    { header: 'Inventory', items: [{ label: 'Inventory Books', mn: 'I', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(inventoryBooksMenu()) },
+      { label: 'Statements of Inventory', mn: 'Y', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(inventoryStatementsMenu()) }] },
     { header: 'Statutory', items: [{ label: 'GST Reports', off: true, offMsg: OFF.gst }, { label: 'TDS Reports', off: true, offMsg: 'TDS arrives in v0.9' }] }
   ] });
 }
@@ -225,6 +234,8 @@ function ledgerForm(id, opts) {
       { key: 'regType', label: 'Registration type', type: 'select', col: 'right', visible: isParty,
         list: () => ({ title: 'Registration Types', items: ['Regular', 'Composition', 'Consumer', 'Unregistered', 'Unknown'].map(x => ({ label: x })) }) },
       { key: 'gstin', label: 'GSTIN/UIN', type: 'text', col: 'right', cls: 'short', visible: isParty },
+      { key: 'priceLevel', label: 'Price level', type: 'select', col: 'right', sect: 'Inventory', visible: v => isParty(v) && b.d.features.priceLevels && b.d.priceLevels.length > 0,
+        list: () => ({ title: 'Price Levels', items: [{ label: 'Not Applicable' }].concat(b.d.priceLevels.map(x => ({ label: x }))) }) },
       { key: 'openingAmt', label: 'Opening Balance (on ' + LK.fmtDateLong(b.company.booksFrom) + ')', type: 'amount', col: 'bottom', cls: 'short', visible: v => !revenue(v) },
       { key: 'openingSide', label: '', type: 'drcr', inline: true, cls: 'tiny', visible: v => !revenue(v) }
     ],
@@ -234,7 +245,8 @@ function ledgerForm(id, opts) {
       if (v.gstin && !/^[0-9]{2}[A-Z0-9]{13}$/i.test(v.gstin)) throw new Error('GSTIN must be 15 characters (e.g. 24ABCDE1234F1Z5)');
       const opening = (v.openingSide === 'Cr' ? -1 : 1) * (v.openingAmt || 0);
       const f = { name: v.name, alias: v.alias, mailingName: v.mailingName, address: v.address, state: v.state, country: v.country, pincode: v.pincode,
-        pan: v.pan, regType: v.regType, gstin: (v.gstin || '').toUpperCase(), bankName: v.bankName, accountNo: v.accountNo, ifsc: v.ifsc, opening };
+        pan: v.pan, regType: v.regType, gstin: (v.gstin || '').toUpperCase(), bankName: v.bankName, accountNo: v.accountNo, ifsc: v.ifsc, opening,
+        priceLevel: v.priceLevel && v.priceLevel !== 'Not Applicable' ? v.priceLevel : '' };
       if (g) f.groupId = g.id;
       const res = l ? b.alterLedger(l.id, f) : b.createLedger(f);
       App.persist();
@@ -307,20 +319,35 @@ function voucherTypeForm(id) {
 
 function featuresForm() {
   const b = App.books; const f = b.d.features;
+  const yn = x => x ? 'Yes' : 'No';
+  const keys = ['warnNegativeCash', 'showCurBal', 'doubleEntryDefault', 'maintainInventory', 'integrateInventory', 'multiGodowns', 'batches', 'bom', 'discountColumn', 'priceLevels', 'trackingNumbers', 'warnNegativeStock'];
+  const values = {}; keys.forEach(k => { values[k] = yn(f[k]); });
+  const inv = v => v.maintainInventory === 'Yes';
   return new FormScreen('Company Features', {
-    heading: 'Company Features', subtitle: b.company.name, labelWidth: '330px',
-    values: { warnNegativeCash: f.warnNegativeCash ? 'Yes' : 'No', showCurBal: f.showCurBal ? 'Yes' : 'No', doubleEntryDefault: f.doubleEntryDefault ? 'Yes' : 'No' },
+    heading: 'Company Features', subtitle: b.company.name, labelWidth: '330px', values,
     fields: [
       { key: 'warnNegativeCash', label: 'Warn when cash balance goes negative', type: 'yesno', sect: 'Accounting' },
       { key: 'showCurBal', label: 'Show current balances during voucher entry', type: 'yesno' },
       { key: 'doubleEntryDefault', label: 'Use double entry (Dr/Cr) for all voucher types', type: 'yesno' },
-      { key: 'billwise', label: 'Maintain bill-wise details', type: 'text', readonly: true, default: 'Coming in v0.4.x', col: 'right', sect: 'Coming in later releases' },
-      { key: 'costcentres', label: 'Enable cost centres', type: 'text', readonly: true, default: 'Coming in v0.4.x', col: 'right' },
-      { key: 'inventory', label: 'Maintain inventory', type: 'text', readonly: true, default: OFF.inventory, col: 'right' },
-      { key: 'gst', label: 'Enable Goods and Services Tax (GST)', type: 'text', readonly: true, default: OFF.gst, col: 'right' },
-      { key: 'payroll', label: 'Maintain payroll', type: 'text', readonly: true, default: OFF.payroll, col: 'right' }
+      { key: 'maintainInventory', label: 'Maintain inventory', type: 'yesno', col: 'right', sect: 'Inventory' },
+      { key: 'integrateInventory', label: 'Integrate accounts with inventory', type: 'yesno', col: 'right', visible: inv },
+      { key: 'multiGodowns', label: 'Maintain multiple godowns', type: 'yesno', col: 'right', visible: inv },
+      { key: 'batches', label: 'Maintain batch-wise details', type: 'yesno', col: 'right', visible: inv },
+      { key: 'bom', label: 'Use bill of materials (BoM)', type: 'yesno', col: 'right', visible: inv },
+      { key: 'discountColumn', label: 'Use discount column in invoices', type: 'yesno', col: 'right', visible: inv },
+      { key: 'priceLevels', label: 'Use price levels', type: 'yesno', col: 'right', visible: inv },
+      { key: 'trackingNumbers', label: 'Use tracking numbers (Delivery/Receipt Notes)', type: 'yesno', col: 'right', visible: inv },
+      { key: 'warnNegativeStock', label: 'Warn when stock goes negative', type: 'yesno', col: 'right', visible: inv },
+      { key: 'billwise', label: 'Maintain bill-wise details', type: 'text', readonly: true, default: 'Coming in a v0.5.x update', sect: 'Coming in later releases' },
+      { key: 'costcentres', label: 'Enable cost centres', type: 'text', readonly: true, default: 'Coming in a v0.5.x update' },
+      { key: 'gst', label: 'Enable Goods and Services Tax (GST)', type: 'text', readonly: true, default: OFF.gst },
+      { key: 'payroll', label: 'Maintain payroll', type: 'text', readonly: true, default: OFF.payroll }
     ],
-    onAccept: v => { f.warnNegativeCash = v.warnNegativeCash; f.showCurBal = v.showCurBal; f.doubleEntryDefault = v.doubleEntryDefault; b.log('Altered', 'Company', '', 'Features'); App.persist(); Toast.show('Features saved'); }
+    onAccept: v => {
+      for (const k of keys) f[k] = !!v[k];
+      if (!f.maintainInventory) f.integrateInventory = f.integrateInventory; // kept for when inventory is switched back on
+      b.log('Altered', 'Company', '', 'Features'); b._invCache = new Map(); App.persist(); Toast.show('Features saved');
+    }
   });
 }
 
@@ -373,11 +400,24 @@ const GoTo = {
       R_('Chart of Accounts', () => Reports.chartGroups(), 'groups ledgers list')
     ];
     for (const base of ['Sales', 'Purchase', 'Journal', 'Payment', 'Receipt', 'Contra', 'Debit Note', 'Credit Note']) list.push(R_(base + ' Register', () => Reports.register(base), 'register'));
+    const inv = co && !invOff();
+    const I_ = (label, fn, kw) => ({ label, sectName: 'Inventory', keywords: kw, off: !inv, run: fn });
+    list.push(I_('Stock Summary', () => Reports.stockSummary(), 'stock closing inventory'),
+      I_('Stock Item Vouchers', async () => { const it = await Actions.chooseItem('Select Stock Item'); return it && Reports.itemMonthly(it.id); }, 'item monthly'),
+      I_('Godown Summary', () => Reports.godownSummary(), 'location warehouse'), I_('Batch Summary', () => Reports.batchSummary(), 'expiry'),
+      I_('Movement Analysis', () => Reports.movement()), I_('Ageing Analysis', () => Reports.ageing()), I_('Reorder Status', () => Reports.reorder()),
+      I_('Negative Stock', () => Reports.negativeStock()), I_('Stock Items (list)', () => Reports.chartItems()),
+      Object.assign(I_('Stock Query', () => Actions.stockQuery()), { action: true, hint: 'Alt+S' }),
+      Object.assign(I_('Create Stock Item', () => Actions.createItem()), { action: true }), Object.assign(I_('Alter Stock Item', () => Actions.chooseItem('Alter Stock Item').then(it => it && Actions.alterItem(it.id))), { action: true }),
+      Object.assign(I_('Create Stock Group', () => Actions.createStockGroup()), { action: true }), Object.assign(I_('Create Unit', () => Actions.createUnit()), { action: true }),
+      Object.assign(I_('Create Godown', () => Actions.createGodown()), { action: true }), Object.assign(I_('Price List', () => Actions.priceList()), { action: true }));
+    for (const base of ['Stock Journal', 'Physical Stock', 'Delivery Note', 'Receipt Note', 'Rejection In', 'Rejection Out', 'Material In', 'Material Out'])
+      list.push(I_(base + ' Register', () => Reports.register(base), 'register inventory'));
     const M = (label, run, kw) => ({ label, sectName: 'Masters', keywords: kw, off: !co, run, action: true });
     list.push(M('Create Ledger', () => Actions.createLedger(), 'new account'), M('Alter Ledger', () => Actions.chooseLedger('Alter Ledger').then(l => l && Actions.alterLedger(l.id))),
       M('Create Group', () => Actions.createGroup()), M('Alter Group', () => Actions.chooseGroup('Alter Group').then(g => g && Actions.alterGroup(g.id))),
       M('Create Voucher Type', () => Actions.createVoucherType()), M('Voucher Types', () => App.push(Reports.chartVoucherTypes())));
-    for (const bdef of LK.VOUCHER_BASES) list.push({ label: bdef.name + ' Voucher', sectName: 'Vouchers', hint: bdef.key, keywords: 'create entry transaction', off: !co, action: true, run: () => Actions.newVoucher(bdef.name) });
+    for (const bdef of LK.VOUCHER_BASES) list.push({ label: bdef.name + ' Voucher', sectName: 'Vouchers', hint: bdef.key || '', keywords: 'create entry transaction', off: !co || (bdef.invOnly && invOff()), action: true, run: () => Actions.newVoucher(bdef.name) });
     list.push({ label: 'Company Features', sectName: 'Company', hint: 'F11', off: !co, action: true, run: () => Actions.features() },
       { label: 'Alter Company', sectName: 'Company', off: !co, action: true, run: () => Actions.alterCompany() },
       { label: 'Create Company', sectName: 'Company', action: true, run: () => Actions.createCompany() },
@@ -462,6 +502,7 @@ const Actions = {
   },
   newVoucher(base) {
     if (!this.needCompany()) return;
+    if (base && LK.BASE_BY_NAME[base].invOnly && invOff()) { Toast.show(INV_OFF_MSG, true); return; }
     const b = App.books;
     const t = base ? b.vtypesOfBase(base)[0] : null;
     App.push(new VoucherScreen({ typeId: t ? t.id : undefined }));
@@ -537,7 +578,9 @@ const Actions = {
     let s;
     try { s = LK.importTallyXml(App.books, f.content); } catch (e) { Toast.show('Import failed: ' + e.message, true); return; }
     await App.persist();
-    const lines = ['File: ' + f.name, 'Groups created: ' + s.groups, 'Ledgers created: ' + s.ledgers, 'Opening balances updated: ' + s.ledgersUpdated, 'Voucher types created: ' + s.voucherTypes, 'Vouchers imported: ' + s.vouchers];
+    const lines = ['File: ' + f.name, 'Groups created: ' + s.groups, 'Ledgers created: ' + s.ledgers, 'Opening balances updated: ' + s.ledgersUpdated, 'Voucher types created: ' + s.voucherTypes];
+    if (s.stockItems || s.units || s.stockGroups || s.godowns) lines.push('Units: ' + s.units + ' · Stock groups: ' + s.stockGroups + ' · Godowns: ' + s.godowns + ' · Stock items: ' + s.stockItems);
+    lines.push('Vouchers imported: ' + s.vouchers);
     if (s.skipped.length) lines.push('', 'Skipped (' + s.skipped.length + '):', ...s.skipped.slice(0, 15), s.skipped.length > 15 ? '… and ' + (s.skipped.length - 15) + ' more' : '');
     await Dialog.alert(lines.join('\n'), 'Tally Import');
     App.top().show();
