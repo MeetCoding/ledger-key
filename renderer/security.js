@@ -126,7 +126,7 @@
   const MASTER_KINDS = ['Company', 'Group', 'Ledger', 'Voucher Type', 'Unit', 'Stock Group', 'Stock Category', 'Godown', 'Stock Item', 'Price List', 'GST Classification'];
   const REPORTS = ['Balance Sheet', 'Profit & Loss', 'Trial Balance', 'Day Book', 'Ledger', 'Group Summary', 'Cash/Bank Book', 'Registers', 'Ratio Analysis',
     'Outstanding', 'Stock Summary', 'Inventory Reports', 'Orders Outstanding', 'GST Reports', 'Edit Log', 'Exception Reports', 'Chart of Accounts'];
-  const SPECIAL = ['Security', 'Period Lock', 'Features', 'Backup', 'Restore', 'Import', 'Split Company', 'Repair', 'Encryption'];
+  const SPECIAL = ['Security', 'Period Lock', 'Features', 'Backup', 'Restore', 'Import', 'Split Company', 'Repair', 'Encryption', 'GST Online'];
   const R = (effect, action, object, target) => ({ effect, action, object, target: target || '*' });
   function defaultRoles() {
     return [
@@ -457,11 +457,14 @@
     setPriceLevels: ['alter', 'Price List'], savePriceList: ['alter', 'Price List'],
     createGstClass: ['create', 'GST Classification'], alterGstClass: ['alter', 'GST Classification', 0], deleteGstClass: ['delete', 'GST Classification', 0],
     setCompanyGst: ['alter', 'Company'], setFeatures: ['alter', 'Company'], alterCompany: ['alter', 'Company'],
-    saveVoucher: ['save', 'Voucher'], deleteVoucher: ['delete', 'Voucher', 0], cancelVoucher: ['cancel', 'Voucher', 0], closeOrder: ['alter', 'Voucher', 0]
+    saveVoucher: ['save', 'Voucher'], deleteVoucher: ['delete', 'Voucher', 0], cancelVoucher: ['cancel', 'Voucher', 0], closeOrder: ['alter', 'Voucher', 0],
+    // v0.8 online GST
+    setGstOnline: ['alter', 'Company'], recordFiling: ['alter', 'Company'], import2B: ['alter', 'Company'], setImsAction: ['alter', 'Company'],
+    recordEInvoice: ['alter', 'Voucher', 0], recordEwayBill: ['alter', 'Voucher', 0], setTransport: ['alter', 'Voucher', 0]
   };
   /** Methods that change data. Server mode forwards exactly these to the server. */
   const MUTATORS = Object.keys(AUDITED).concat(['enableSecurity', 'disableSecurity', 'saveUser', 'deleteUser', 'saveRole', 'deleteRole', 'setPolicy',
-    'setPeriodLock', 'changePassword', 'refreshGst', 'ensureGstLedgers', 'repair', 'renumber', 'recordLogin']);
+    'setPeriodLock', 'changePassword', 'refreshGst', 'ensureGstLedgers', 'repair', 'renumber', 'recordLogin', 'logGstCall', 'queueGstJob', 'updateGstJob']);
 
   function voucherTargets(b, typeId) { const t = b.vtype(typeId); return t ? [t.name, t.base] : []; }
   function checkVoucher(b, act, id, v) {

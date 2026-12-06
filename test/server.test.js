@@ -7,6 +7,7 @@ const path = require('path');
 const LK = require('../renderer/core.js');
 require('../renderer/inventory.js');
 require('../renderer/gst.js');
+require('../renderer/gst-online.js');
 require('../renderer/security.js');
 const RemoteClient = require('../renderer/remote.js');
 const { LKServer, discover } = require('../server/lk-server.js');
@@ -120,6 +121,25 @@ test('encrypted company: password needed, file stays encrypted', async () => {
   const text = fs.readFileSync(co.file, 'utf8');
   assert.ok(LK.isEncrypted(text) && !text.includes('Party 3'));
   assert.equal(JSON.parse((await LK.decryptCompany(text, 'Vault#123')).json).vouchers.length, 1);
+  a.close(); b.close(); await s.stop();
+});
+
+test('e-invoice recorded on one computer replicates to the others', async () => {
+  const base = new LK.Books(LK.newCompanyData({ name: 'GST Net', fyStart: '2026-04-01', state: 'Gujarat', address: 'Ring Road\nSurat', pincode: '395003' }));
+  base.setCompanyGst({ gstin: '24AAACL1234A1ZF' }); const t = base.ensureGstLedgers();
+  const sl = base.createLedger({ name: 'Sales', groupId: base.groupByName('Sales Accounts').id, gst: { taxability: 'Taxable', rate: 1800, hsn: '998311', type: 'Services' } });
+  const p = base.createLedger({ name: 'Buyer', groupId: base.groupByName('Sundry Debtors').id, state: 'Gujarat', regType: 'Regular', pincode: '380001', address: 'MG Road\nAhmedabad', gstin: '24AABCS9876B1Z' + LK.gstinCheckChar('24AABCS9876B1Z') });
+  const v = base.saveVoucher({ typeId: base.vtypeByName('Sales').id, date: '2026-11-28', partyId: p.id, mode: 'single', entries: [{ ledgerId: p.id, amount: 118000 }, { ledgerId: sl.id, amount: -100000 }, { ledgerId: t.CGST, amount: -9000 }, { ledgerId: t.SGST, amount: -9000 }] });
+  base.setGstOnline({ einvoice: true, provider: 'test' });
+  const { s, url } = await startServer({ gstnet: JSON.stringify(base.d) });
+  const a = await client(url, 'PC-A'), b = await client(url, 'PC-B');
+  const A = await a.open('gstnet'), B = await b.open('gstnet');
+  const gw = new LK.GstGateway(A.books, new LK.TestPortal(), { now: () => '2026-12-01T06:00:00.000Z' });
+  await gw.generateIrn(v.id); await a.settle(A);
+  await until(() => B.rev === A.rev && !B.resyncing);
+  assert.equal(B.books.voucher(v.id).einv.irn, A.books.voucher(v.id).einv.irn);
+  assert.equal(fingerprint(B.books.d), fingerprint(s.cos.get('gstnet').books.d));
+  assert.throws(() => B.books.deleteVoucher(v.id), /Cancel the e-invoice/);
   a.close(); b.close(); await s.stop();
 });
 

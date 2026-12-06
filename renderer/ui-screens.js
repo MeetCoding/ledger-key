@@ -223,8 +223,9 @@ function ledgerForm(id, opts) {
   const yn = x => x ? 'Yes' : 'No';
   const gstVals = { gstHead: gx.head ? (gx.head === 'SGST' ? 'SGST/UTGST' : gx.head) : 'Not Applicable', gstTaxability: gx.taxability || 'Not Applicable', gstRate: (gx.rate || 0) / 100,
     gstCess: (gx.cessRate || 0) / 100, gstHsn: gx.hsn || '', gstType: gx.type || 'Goods', gstInelig: yn(gx.itcIneligible), gstApportion: yn(gx.apportion), gstRcm: yn(gx.rcm), partyRcm: yn(gx.rcm) };
-  const values = l ? Object.assign({}, l, { group: l.isPnL ? 'Primary' : b.group(l.groupId).name, openingAmt: Math.abs(l.opening || 0), openingSide: (l.opening || 0) < 0 ? 'Cr' : 'Dr' }, gstVals)
-    : Object.assign({ name: opts.name || '', group: opts.groupName || '', openingSide: 'Dr', country: 'India' }, gstVals);
+  const msmeVals = { msmeType: (l && l.msmeType) || 'Not Applicable', udyam: (l && l.udyam) || '', msmeActivity: (l && l.msmeActivity) || 'Manufacturing', msmeCreditDays: l && l.msmeCreditDays ? Number(l.msmeCreditDays) : 0 };
+  const values = l ? Object.assign({}, l, { group: l.isPnL ? 'Primary' : b.group(l.groupId).name, openingAmt: Math.abs(l.opening || 0), openingSide: (l.opening || 0) < 0 ? 'Cr' : 'Dr' }, gstVals, msmeVals)
+    : Object.assign({ name: opts.name || '', group: opts.groupName || '', openingSide: 'Dr', country: 'India' }, gstVals, msmeVals);
   const taxable = v => gstOn() && revenue(v) && v.gstTaxability === 'Taxable';
   const hasTaxability = v => gstOn() && revenue(v) && v.gstTaxability && v.gstTaxability !== 'Not Applicable';
   if (!l && opts.groupName) { const n = natOf(values); values.openingSide = n === 'L' ? 'Cr' : 'Dr'; }
@@ -251,6 +252,12 @@ function ledgerForm(id, opts) {
         list: () => ({ title: 'Registration Types', items: LK.GST_REG_TYPES.map(x => ({ label: x })) }) },
       { key: 'gstin', label: 'GSTIN/UIN', type: 'text', col: 'right', cls: 'short', visible: isParty },
       { key: 'partyRcm', label: 'Reverse charge applies (e.g. GTA)', type: 'yesno', col: 'right', visible: v => gstOn() && under(v, 'Sundry Creditors') },
+      { key: 'msmeType', label: 'MSME (Udyam) type', type: 'select', col: 'right', sect: 'MSME Details', visible: v => under(v, 'Sundry Creditors'),
+        list: () => ({ title: 'Type of Enterprise', items: ['Not Applicable', 'Micro', 'Small', 'Medium'].map(x => ({ label: x })) }) },
+      { key: 'udyam', label: 'Udyam registration no.', type: 'text', col: 'right', cls: 'short', visible: v => under(v, 'Sundry Creditors') && v.msmeType && v.msmeType !== 'Not Applicable' },
+      { key: 'msmeActivity', label: 'Activity', type: 'select', col: 'right', visible: v => under(v, 'Sundry Creditors') && v.msmeType && v.msmeType !== 'Not Applicable',
+        list: () => ({ title: 'Activity', items: ['Manufacturing', 'Services', 'Trader'].map(x => ({ label: x })) }) },
+      { key: 'msmeCreditDays', label: 'Credit days in written agreement (max 45)', type: 'number', col: 'right', visible: v => under(v, 'Sundry Creditors') && v.msmeType && v.msmeType !== 'Not Applicable' && v.msmeActivity !== 'Trader' },
       { key: 'gstHead', label: 'Type of tax (GST)', type: 'select', col: 'right', sect: 'Statutory Details', visible: v => gstOn() && isDuty(v),
         list: () => ({ title: 'GST Tax Type', items: ['Not Applicable', 'IGST', 'CGST', 'SGST/UTGST', 'Cess'].map(x => ({ label: x })) }) },
       { key: 'gstTaxability', label: 'GST taxability', type: 'select', col: 'right', sect: 'Statutory Details', visible: v => gstOn() && revenue(v),
@@ -276,6 +283,12 @@ function ledgerForm(id, opts) {
       const f = { name: v.name, alias: v.alias, mailingName: v.mailingName, address: v.address, state: v.state, country: v.country, pincode: v.pincode,
         pan: v.pan, regType: v.regType, gstin: (v.gstin || '').toUpperCase(), bankName: v.bankName, accountNo: v.accountNo, ifsc: v.ifsc, opening,
         priceLevel: v.priceLevel && v.priceLevel !== 'Not Applicable' ? v.priceLevel : '' };
+      if (under(v, 'Sundry Creditors')) {
+        const mt = v.msmeType && v.msmeType !== 'Not Applicable' ? v.msmeType : '';
+        if (mt && Number(v.msmeCreditDays) > 45) throw new Error('The agreed credit period for micro and small suppliers cannot exceed 45 days');
+        Object.assign(f, { msmeType: mt, udyam: mt ? String(v.udyam || '').toUpperCase() : '', msmeActivity: mt ? (v.msmeActivity || 'Manufacturing') : '', msmeCreditDays: mt && Number(v.msmeCreditDays) > 0 ? String(Math.round(v.msmeCreditDays)) : '' });
+        if (mt && f.udyam && !/^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/.test(f.udyam)) throw new Error('Udyam number looks like UDYAM-GJ-01-0012345');
+      }
       if (g) f.groupId = g.id;
       if (b.gstOn()) {
         if (isDuty(v)) f.gst = v.gstHead && v.gstHead !== 'Not Applicable' ? { head: v.gstHead === 'SGST/UTGST' ? 'SGST' : v.gstHead } : null;

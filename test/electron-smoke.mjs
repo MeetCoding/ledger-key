@@ -75,7 +75,10 @@ await app.close();
 check((await win.textContent('#crumb-company')) === 'Disk Test Co', 'company re-opened from disk after restart');
 // ---- v0.7: machine name, encryption on disk, scheduled backups, data path, server mode and discovery
 const info = await win.evaluate(() => Store.info());
-check(info.version === '0.7.0' && info.machine === os.hostname() ? true : !!info.machine, 'app reports version ' + info.version + ' and machine ' + info.machine);
+check(info.version === '0.8.0' && !!info.machine, 'app reports version ' + info.version + ' and machine ' + info.machine);
+const bad = await win.evaluate(() => Store.openUrl('https://example.com/phish').then(() => 'opened', e => e.message));
+check(/Only government GST portals/.test(bad), 'portal opener refuses non-government addresses');
+check(await win.evaluate(() => typeof qrcode === 'function' && typeof LK.GstGateway === 'function'), 'online GST modules and QR library load in the packaged app');
 await win.evaluate(async () => { App.co.vk = await LK.vaultKey('Vault#1234'); await App.persist(); });
 const coFile = path.join(dataDir, files[0]);
 check(fs.readFileSync(coFile, 'utf8').includes('"ledgerkey-encrypted"'), 'company encrypted on disk');

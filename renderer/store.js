@@ -54,13 +54,14 @@
     async quit() { window.__quit = true; return true; },
     async zoom(d) { const z = Math.min(2, Math.max(0.6, (parseFloat(document.body.style.zoom) || 1) + d)); document.body.style.zoom = d === 0 ? 1 : z; return z; },
     async openPath() { return ''; },
-    async info() { return { version: '0.7.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
+    async openUrl(u) { window.__openedUrl = u; try { window.open(u, '_blank', 'noopener'); } catch (e) { /* ignore */ } return true; },
+    async info() { return { version: '0.8.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
   };
 
   function desktopStore() {
     const s = { kind: 'desktop' };
     ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'openImage', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info',
-      'chooseDataDir', 'resetDataDir', 'backupGet', 'backupSet', 'backupChooseFolder', 'backupRunNow', 'serverStart', 'serverStop', 'serverStatus', 'serverDiscover']
+      'chooseDataDir', 'resetDataDir', 'backupGet', 'backupSet', 'backupChooseFolder', 'backupRunNow', 'serverStart', 'serverStop', 'serverStatus', 'serverDiscover', 'openUrl']
       .forEach(k => { s[k] = (...a) => host[k](...a); });
     return s;
   }

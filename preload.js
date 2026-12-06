@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('lkHost', {
   quit: () => ipcRenderer.invoke('app:quit'),
   zoom: d => ipcRenderer.invoke('app:zoom', d),
   openPath: p => ipcRenderer.invoke('app:openPath', p),
+  openUrl: u => ipcRenderer.invoke('app:openUrl', u),
   info: () => ipcRenderer.invoke('app:info'),
   chooseDataDir: opts => ipcRenderer.invoke('store:chooseDataDir', opts),
   resetDataDir: () => ipcRenderer.invoke('store:resetDataDir'),

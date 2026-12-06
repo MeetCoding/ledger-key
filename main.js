@@ -210,4 +210,10 @@ ipcMain.handle('print:print', () => new Promise(res => win.webContents.print({ p
 ipcMain.handle('app:quit', () => app.quit());
 ipcMain.handle('app:zoom', (e, delta) => { const z = Math.min(2, Math.max(0.6, win.webContents.getZoomFactor() + delta)); win.webContents.setZoomFactor(delta === 0 ? 1 : z); return z; });
 ipcMain.handle('app:openPath', (e, p) => shell.openPath(p));
+// government portals only (GST, e-invoice, e-way bill, Udyam)
+ipcMain.handle('app:openUrl', (e, url) => {
+  let u; try { u = new URL(url); } catch (err) { throw new Error('Invalid address'); }
+  if (u.protocol !== 'https:' || !/(^|\.)(gst\.gov\.in|ewaybillgst\.gov\.in|udyamregistration\.gov\.in|cbic\.gov\.in)$/.test(u.hostname)) throw new Error('Only government GST portals can be opened');
+  return shell.openExternal(u.toString());
+});
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, arch: process.arch, dataDir: DATA_DIR, machine: os.hostname(), osUser: os.userInfo().username }));

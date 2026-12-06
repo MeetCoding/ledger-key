@@ -430,7 +430,13 @@
     }
     return out;
   };
-  const docNo = v => String(v.number);
+  /** Document number used on GST returns, e-invoices and e-way bills. Custom voucher types get their abbreviation as a prefix (e.g. "RET/12") so numbers stay unique. */
+  B.gstDocNo = function (v) {
+    const t = this.vtype(v.typeId); const n = String(v.number || '');
+    if (!t || t.predefined) return n;
+    const p = String(t.abbr || t.name).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    return p ? p + '/' + n : n;
+  };
   function rateGroups(rows) {
     const m = new Map();
     for (const r of rows) {
@@ -472,7 +478,7 @@
         d.nums.push(v.number); if (v.cancelled) d.cancel++; docSeries.set(key, d);
       }
       if (!g || g.flow !== 'out' || g.status === 'none') { res.counts.notRelevant++; continue; }
-      if (g.status === 'uncertain') { res.counts.uncertain++; res.uncertain.push({ id: v.id, date: v.date, type: t.name, no: docNo(v), party: g.party, value: g.value, issues: g.issues.filter(x => x.level === 'error') }); continue; }
+      if (g.status === 'uncertain') { res.counts.uncertain++; res.uncertain.push({ id: v.id, date: v.date, type: t.name, no: this.gstDocNo(v), party: g.party, value: g.value, issues: g.issues.filter(x => x.level === 'error') }); continue; }
       res.counts.included++;
       const reg = registered(g) && !g.overseas;
       const taxableRows = g.rows.filter(r => r.taxability === 'Taxable');
@@ -481,7 +487,7 @@
       if (nilRows.length) {
         const st = (g.inter ? 'INTR' : 'INTRA') + (reg ? 'B2B' : 'B2C');
         for (const r of nilRows) { const f = r.taxability === 'Nil Rated' ? 'nil' : r.taxability === 'Exempt' ? 'expt' : 'ngsup'; res.nil[st][f] += g.sign * r.txval; }
-        const s = res.sections.nil; s.count++; s.tot.txval += g.sign * nilRows.reduce((a, r) => a + r.txval, 0); s.list.push({ id: v.id, date: v.date, no: docNo(v), party: g.party, value: g.sign * g.value });
+        const s = res.sections.nil; s.count++; s.tot.txval += g.sign * nilRows.reduce((a, r) => a + r.txval, 0); s.list.push({ id: v.id, date: v.date, no: this.gstDocNo(v), party: g.party, value: g.sign * g.value });
       }
       // HSN summary (table 12): all rows, B2B and B2C split
       for (const r of g.rows) {
@@ -495,7 +501,7 @@
       if (!taxableRows.length) continue;
       const groups = rateGroups(taxableRows);
       const tot = sumRows(taxableRows);
-      const rec = { id: v.id, date: v.date, no: docNo(v), party: g.party, gstin: g.gstin, pos: g.pos, inter: g.inter, value: g.value, groups, tot, sign: g.sign, doc: g.doc, zero: g.zero, regType: g.regType };
+      const rec = { id: v.id, date: v.date, no: this.gstDocNo(v), party: g.party, gstin: g.gstin, pos: g.pos, inter: g.inter, value: g.value, groups, tot, sign: g.sign, doc: g.doc, zero: g.zero, regType: g.regType };
       let sec;
       if (g.doc === 'inv') {
         if (reg) { sec = 'b2b'; rec.invTyp = g.sez ? (g.zero === 'SEWOP' ? 'SEWOP' : 'SEWP') : 'R'; }
@@ -625,7 +631,7 @@
     for (const { v, t, g } of this.gstVouchers(from, to)) {
       res.counts.total++;
       if (!g || g.status === 'none') { res.counts.notRelevant++; continue; }
-      if (g.status === 'uncertain') { res.counts.uncertain++; res.uncertain.push({ id: v.id, date: v.date, type: t.name, no: docNo(v), party: g.party, value: g.value, issues: g.issues.filter(x => x.level === 'error') }); continue; }
+      if (g.status === 'uncertain') { res.counts.uncertain++; res.uncertain.push({ id: v.id, date: v.date, type: t.name, no: this.gstDocNo(v), party: g.party, value: g.value, issues: g.issues.filter(x => x.level === 'error') }); continue; }
       res.counts.included++;
       const k = g.sign;
       for (const r of g.rows) {

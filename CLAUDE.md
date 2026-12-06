@@ -1,6 +1,6 @@
 # CLAUDE.md — LedgerKey
 
-Keyboard-first accounting app that copies TallyPrime's screens and shortcuts. Electron desktop app, plain JavaScript, no build step for the UI. Current build: **0.7.0 beta** (PLAN.md v0.1–v0.7). The roadmap is `docs/PLAN.md`; task status (256 tasks, done / partial / not started) is `docs/TASKS.md`. Update TASKS.md whenever a task changes state.
+Keyboard-first accounting app that copies TallyPrime's screens and shortcuts. Electron desktop app, plain JavaScript, no build step for the UI. Current build: **0.8.0 beta** (PLAN.md v0.1–v0.8). The roadmap is `docs/PLAN.md`; task status (256 tasks, done / partial / not started) is `docs/TASKS.md`. Update TASKS.md whenever a task changes state.
 
 ## Map
 
@@ -13,6 +13,9 @@ renderer/          everything the user sees; classic <script>s sharing one globa
   core.js          engine: Books class, groups/ledgers/voucher types/vouchers, balances, reports, Tally XML import
   inventory.js     extends Books.prototype: units, stock groups, godowns, items, costing, stock reports, orders
   gst.js           extends Books.prototype: GST rules, tax computation, GSTR-1/3B, JSON, invoice data
+  gst-online.js    extends Books.prototype: e-invoice (INV-01) and e-way bill JSON/rules, IRN/EWB records and voucher guards,
+                   GstGateway (call log, offline queue, retries), TestPortal (practice IRP/EWB/GST portal), filings, due dates,
+                   notifications, GSTR-2B reconciliation + IMS, MSME payables, GSTR-9. RULES at the top: dated, researched rules
   security.js      extends Books.prototype: users/roles/rules, period lock, passwords, encryption, Edit Log
                    (wraps every data-changing method), split company, consolidation (group companies)
   remote.js        RemoteClient: server-mode client (also used by Node tests)
@@ -23,12 +26,14 @@ renderer/          everything the user sees; classic <script>s sharing one globa
   ui-reports.js    ReportScreen + Reports.* + shortcut list (SHORTCUTS)
   ui-voucher.js    VoucherScreen
   ui-screens.js    Start/Gateway, masters forms, menus (Menus['Alt+K'] …), Go To, Actions, boot()
-  ui-inventory.js, ui-gst.js, ui-security.js   feature screens; ui-security.js also extends menus, Go To, Actions, VoucherScreen
+  ui-inventory.js, ui-gst.js, ui-security.js, ui-gst-online.js   feature screens; ui-security.js and ui-gst-online.js also extend
+                   menus, Go To, Actions, VoucherScreen (Alt+L, Alt+I, Alt+W) and InvoicePrintScreen (IRN + QR)
+  vendor/qrcode.js qrcode-generator 1.4.4 (MIT, Kazuhiko Arase) for the e-invoice QR code
 test/              node --test unit tests; Playwright e2e (*.mjs); electron-smoke.mjs
 build/build-win.mjs  Windows portable exe (electron-builder dir → resedit icon/version → portable)
 ```
 
-Engine files (`core`, `inventory`, `gst`, `security`, `remote`, `i18n`) have no DOM access and load in Node with `require`. UI files are browser-only.
+Engine files (`core`, `inventory`, `gst`, `gst-online`, `security`, `remote`, `i18n`) have no DOM access and load in Node with `require`. UI files are browser-only.
 
 ## Rules that keep the app correct
 
@@ -41,15 +46,17 @@ Engine files (`core`, `inventory`, `gst`, `security`, `remote`, `i18n`) have no 
 - Keyboard: `Ctrl+A` = Accept everywhere (never use it to select text). Dispatch order: overlay → calculator → screen.onKey → right-bar/bottom buttons → GLOBAL_KEYS → Escape. Check the key is free on that screen before adding it (`grep "key: '"`).
 - Report screens are permission-checked in `App.push` via `Security.reportTargets(title)`; give new reports a title that maps there.
 - New interface text: add the Hindi string to `HI` in i18n.js. Text inside `[data-notr]` is never translated; inputs are never translated.
+- GST rules change by notification. Put limits and dates in a dated `RULES` object (gst.js, gst-online.js), not inline, and search for the current rule before changing one. Online actions go through `GstGateway` so every call is logged and network failures are queued; providers implement `call(kind, payload, ctx)`. A real GSP adapter would be a new provider; until one exists, say plainly that the test portal is not legally valid.
+- A voucher with an active IRN or e-way bill only accepts narration changes, and cannot be deleted or cancelled until the IRN / e-way bill is cancelled (`gst-online.js` guards).
 - The Edit Log, once on, cannot be switched off (`setFeatures` throws). Entries are hash-chained: `sealLog()` before saving, `verifyEditLog()` to check.
 
 ## Tests (run all before a build)
 
 ```
-npm test                                   # 66 unit tests incl. 25-user server load test (~20 s)
+npm test                                   # 82 unit tests incl. 25-user server load test (~25 s)
 cd renderer && python3 -m http.server 8765 &   # then, from the root:
-for f in e2e e2e-extra e2e-inventory e2e-gst e2e-security; do node test/$f.mjs; done   # 303 keyboard-only checks
-xvfb-run -a node test/electron-smoke.mjs   # 25 checks against the real Electron app
+for f in e2e e2e-extra e2e-inventory e2e-gst e2e-security e2e-gst-online; do node test/$f.mjs; done   # 349 keyboard-only checks
+xvfb-run -a node test/electron-smoke.mjs   # 27 checks against the real Electron app
 ```
 
 e2e tests import Playwright from `/opt/npm-tools/node_modules/playwright` and use Chrome at `/usr/bin/google-chrome` (adjust on another machine). They clear localStorage and drive the app by keys. Screenshots go to `/tmp/lk-shots`. `test/core.test.js` expects core-only Tally import behaviour, so run it on its own (that is what `npm test` does).
@@ -60,11 +67,11 @@ e2e tests import Playwright from `/opt/npm-tools/node_modules/playwright` and us
 
 ## Git and GitHub
 
-Repo: `MeetCoding/ledger-key`, branch `main`. `.gitignore` covers `node_modules/`, `dist/`, `*.7z`. Claude sessions so far could push branches but not tags or releases (HTTP 403); don't work around that, tell the user.
+Repo: `MeetCoding/ledger-key`, branch `main`. `.gitignore` covers `node_modules/`, `dist/`, `*.7z`. Claude sessions so far could push branches but not tags or releases (HTTP 403); don't work around that, tell the user. `releases/` on GitHub holds the 0.6.0 exe in Git LFS (the user's request); don't add more exes without asking, since each uses ~110 MB of the free 1 GB LFS quota.
 
 ## Graphify (code graph)
 
-The Graphify connector can answer structural questions about this repo (definitions, callers, change impact, tests) once `MeetCoding/ledger-key` is enabled at app.graphify.com → Repositories. Pushes re-index it. Use `graphify_find`, `graphify_callers`, `graphify_impact` before wide refactors (for example, changing a Books method used by the server and the UI), and check the result's `commitSha` against `git rev-parse HEAD`. If the repo is not indexed yet, use grep.
+The Graphify connector indexes `MeetCoding/ledger-key` (enabled at app.graphify.com → Repositories; pushes to `main` re-index it) and answers structural questions: definitions, callers, change impact, tests. Use `graphify_find`, `graphify_callers`, `graphify_impact` before wide refactors (for example, changing a Books method used by the server and the UI), and check the result's `commitSha` against `git rev-parse HEAD`. If the repo is not indexed yet, use grep.
 
 ## Adding the next version (checklist)
 

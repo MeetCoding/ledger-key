@@ -284,3 +284,12 @@ body.lang-hi { font-family: 'Nirmala UI', 'Mangal', 'Noto Sans Devanagari', syst
 body.entry-hi input.finput[data-tl] { background-image: linear-gradient(90deg, transparent calc(100% - 26px), rgba(0,0,0,.04) 0); }
 body.entry-hi input.finput[data-tl]:focus { box-shadow: inset 0 -2px 0 #c26b00; }
 .mn-key { display: inline-block; margin-left: 6px; padding: 0 4px; border: 1px solid var(--line, #ccc); border-radius: 3px; font-size: 11px; color: var(--muted); }
+
+/* v0.8: e-invoice block on printed invoices, notification badge */
+.inv-einv { display: flex; justify-content: space-between; align-items: center; gap: 16px; border: 1px solid #000; border-bottom: 0; padding: 6px 10px; }
+.inv-einv-h { font-weight: 700; margin-bottom: 2px; }
+.inv-einv table td { padding: 1px 8px 1px 0; font-size: 11px; }
+.inv-einv table td.k { color: #444; white-space: nowrap; }
+.inv-einv table td.v { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+.inv-qr { flex: 0 0 auto; }
+.tb-notif { color: #ffcf5c; font-weight: 700; margin-right: 14px; cursor: pointer; }

@@ -4,12 +4,26 @@
 > IDs are stable so they can be copied into an issue tracker. `→` marks a dependency.
 > Size: **S** ≤ 2 days · **M** 3–5 days · **L** 1–2 weeks · **XL** > 2 weeks (split before starting).
 
-## Status — 6 Dec 2026 (build v0.7.0 beta)
+## Status — 6 Dec 2026 (build v0.8.0 beta)
 
-Four builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0` (inventory), `0.6.0` (orders and GST) and `0.7.0` (multi-user, security and audit). The engine and interface are written in JavaScript on Electron rather than the planned Rust + Tauri + React stack; the LAN server is a Node module that runs the same engine.
+Five builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0` (inventory), `0.6.0` (orders and GST), `0.7.0` (multi-user, security and audit) and `0.8.0` (online GST compliance). The engine and interface are written in JavaScript on Electron rather than the planned Rust + Tauri + React stack; the LAN server is a Node module that runs the same engine.
 
 | | Tasks |
 | --- | --- |
+| Done | 122 |
+| Partly done | 51 |
+| Not started | 83 |
+| Total | 256 |
+
+**v0.8 adds:** e-invoices (INV-01 schema 1.1 and 1.2 with RCMDOM/RCMIMP, IRP checks, IRN/QR, 24-hour cancel, bulk, 30-day limit, QR on printed invoices); e-way bills (transport details, validity by distance, Part-B, extension, cancel, Kerala gold and state limits); a compliance gateway with call log and offline retry queue; GSTR-1/3B upload, filing and ARN status; GSTR-2B import, reconciliation and IMS actions; GSTR-9 tables; MSME supplier details with the 15/45-day payables report; notifications (Ctrl+Alt+N) and Alt+V to the GST portal.
+
+**Not live yet:** no GST Suvidha Provider is connected (T-801), so nothing is sent to the real IRP, e-way bill system or GST portal. Two ways work today: the **test portal** (practice; its IRNs are not legally valid) and **files** (export JSON, upload it on the portal, import the portal's response).
+
+**Checks run for v0.8:** 82 engine and server unit tests (16 new, incl. e-invoice replication across the LAN server), 349 keyboard-only UI checks in Chrome (46 new), 27 checks on the real Electron app. Rules researched on 6 Dec 2026 (sources in the v0.8 notes of README.md).
+
+**Biggest gaps:** GSP partner (T-801) and pilots (T-890); Gate 2 (T-790–T-792); GSTR-9 tables 9–16; bill-wise details, cost centres; job work orders.
+
+--- | --- |
 | Done | 116 |
 | Partly done | 45 |
 | Not started | 95 |
@@ -333,19 +347,19 @@ Four builds exist: `LedgerKey-0.4.0-portable.exe` (core of v0.1–v0.4), `0.5.0`
 
 ## v0.8 — Online GST compliance (Months 10–11)
 
-- [ ] **T-801** Select GSP/ASP partner; sign agreement; sandbox access — M (start in Month 8)
-- [ ] **T-802** Compliance gateway service (auth, token storage, retries, audit of every call) — L
-- [ ] **T-803** e-Invoice: generate IRN + signed QR (online and JSON), cancel, bulk generate — L
-- [ ] **T-804** e-Invoice reports and print QR on invoices — M
-- [ ] **T-805** e-Way Bill: generate, update Part-B, extend, cancel; state-specific rules — L
-- [ ] **T-806** GSTR-1 direct upload; GSTR-3B filing flow — L
-- [ ] **T-807** GSTR-9 annual return — L
-- [ ] **T-808** GSTR-2A/2B download and IMS accept/reject/pending — L
-- [ ] **T-809** Purchase reconciliation against 2B/IMS with match rules — L
-- [ ] **T-810** MSME supplier tagging and 45-day payables report (Sec 43B(h)) — M
-- [ ] **T-811** Alt+V open GST portal from GSTR-1 — S
-- [ ] **T-812** Notifications centre (Ctrl+Alt+N): due dates, failed calls — M
-- [ ] **T-813** Offline queue and retry for all online actions — M
+- [ ] **T-801** Select GSP/ASP partner; sign agreement; sandbox access — M (start in Month 8) — **blocked:** needs a business decision and an agreement with a GST Suvidha Provider; nothing online can go live without it
+- [ ] **T-802** Compliance gateway service (auth, token storage, retries, audit of every call) — L — **partial:** gateway with provider interface, audit of every call, offline queue with back-off retries; providers: test portal and files (JSON out, portal response in); no GSP adapter or token storage yet
+- [ ] **T-803** e-Invoice: generate IRN + signed QR (online and JSON), cancel, bulk generate — L — **partial:** INV-01 JSON (schema 1.1, 1.2 with RCMDOM/RCMIMP from 1-Jan-2027), IRP-style checks, IRN + signed QR + cancel (24 h) + bulk through the test portal, JSON export and IRN import for the real IRP; 30-day limit; voucher locked once an IRN exists — live IRP needs T-801
+- [x] **T-804** e-Invoice reports and print QR on invoices — M — e-Invoice report (pending, rejected, generated, cancelled; 30-day countdown) and IRN, Ack No., Ack date and QR code on printed invoices
+- [ ] **T-805** e-Way Bill: generate, update Part-B, extend, cancel; state-specific rules — L — **partial:** transport details, bulk-upload JSON, validity by distance (200 km/day, ODC 20 km/day), Part-B, extension (8-hour window, 360-day cap), cancel (24 h), 180-day document age, Kerala gold (Rs 10 lakh intra-state), Bihar/MP intra-state limits with an override — live e-way bill system needs T-801
+- [ ] **T-806** GSTR-1 direct upload; GSTR-3B filing flow — L — **partial:** upload and file (OTP) through the test portal; with files: JSON export plus "mark as filed" with ARN; filing status on GSTR-1/3B — live filing needs T-801
+- [ ] **T-807** GSTR-9 annual return — L — **partial:** tables 4, 5, 6, 7, 8 (8A from imported GSTR-2B), 17 and 18 from the books with a draft JSON; tables 9–16 not computed; JSON not yet checked in the offline tool
+- [ ] **T-808** GSTR-2A/2B download and IMS accept/reject/pending — L — **partial:** GSTR-2B JSON import (portal download) and test-portal download; IMS accept/reject/pending kept per document and exported; GSTR-2A and pushing IMS actions to the portal need T-801
+- [x] **T-809** Purchase reconciliation against 2B/IMS with match rules — L — match by supplier GSTIN and invoice number, probable matches by amount and date (±5 days), mismatch reasons (taxable, tax, IGST vs CGST/SGST, date), in-2B-only and in-books-only lists
+- [x] **T-810** MSME supplier tagging and 45-day payables report (Sec 43B(h)) — M — MSME type, Udyam no., activity and agreed credit days on supplier ledgers; FIFO payables with 15/45-day due dates, year-end check; s.43B(h) IT Act 1961 / s.37(2)(g) IT Act 2025 by year; traders excluded
+- [x] **T-811** Alt+V open GST portal from GSTR-1 — S — Alt+V on GSTR-1, GSTR-3B and 2B opens the GST portal in the browser (government addresses only)
+- [x] **T-812** Notifications centre (Ctrl+Alt+N): due dates, failed calls — M — Ctrl+Alt+N: overdue and upcoming returns (monthly, QRMP 22nd/24th by state, GSTR-9, CMP-08, GSTR-4), pending/expiring e-invoices, expiring e-way bills, queued or failed calls, MSME dues; count in the title bar
+- [x] **T-813** Offline queue and retry for all online actions — M — failed network calls are queued in the company and retried with back-off (1 min to 24 h); GST Online Log with retry and remove
 - [ ] **T-890** 5 pilot businesses run all e-invoices and e-way bills from the app for a month — L
 - [ ] **T-891** Tag v0.8 — S
 

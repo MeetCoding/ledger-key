@@ -368,7 +368,7 @@
     }
     cleanLedgerFields(f) {
       const out = {};
-      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo', 'priceLevel']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
+      for (const k of ['mailingName', 'address', 'state', 'country', 'pincode', 'pan', 'gstin', 'regType', 'bankName', 'ifsc', 'accountNo', 'priceLevel', 'email', 'msmeType', 'udyam', 'msmeActivity', 'msmeCreditDays']) if (f[k] !== undefined) out[k] = String(f[k] || '').trim();
       return out;
     }
     createLedger(f) {
@@ -918,7 +918,7 @@
 
   const LK_HOOKS = {};
   const LK = {
-    APP_VERSION: '0.7.0', HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
+    APP_VERSION: '0.8.0', HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
     MONTHS, WEEKDAYS, NATURE, PRIMARY_GROUPS, SUB_GROUPS, VOUCHER_BASES, BASE_BY_NAME,
     evalExpr, parseAmount, fmtAmount, fmtDrCr, parseDate, fmtDate, fmtDateLong, weekday, todayISO, addDays, addYears, fyStartOf, fyEndOf,
     newCompanyData, Books, LedgerError, parseXml, importTallyXml, norm
