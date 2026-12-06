@@ -1,14 +1,14 @@
 {
   "name": "ledgerkey",
   "productName": "LedgerKey",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Keyboard-first accounting with Tally-style screens and shortcuts",
   "main": "main.js",
   "author": "LedgerKey",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/core.test.js test/inventory.test.js",
+    "test": "node --test test/core.test.js test/inventory.test.js test/gst.test.js",
     "e2e": "node test/e2e.mjs",
     "dist:win": "node build/build-win.mjs"
   },

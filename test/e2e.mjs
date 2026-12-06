@@ -82,7 +82,7 @@ try {
   await ledger('Rent', 'indirect exp');
   await ledger('Output GST', 'duties');
   await type('Ravi Stores'); await k('Enter'); await toField('group'); await type('sundry deb'); await k('Enter');
-  await toField('gstin'); await type('24ABCDE1234F1Z5');
+  await toField('gstin'); await type('24ABCDE1234F1Z6');
   await shot('03-ledger-form');
   await page.keyboard.press('Control+A'); await page.waitForTimeout(150);
   check((await toast()).includes('Ravi Stores'), 'party ledger with GSTIN created');

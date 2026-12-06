@@ -35,7 +35,8 @@ class VoucherScreen extends Screen {
   newState(typeId, date) {
     const base = LK.BASE_BY_NAME[this.b.vtype(typeId).base];
     const emode = this.defaultMode(base);
-    this.st = { typeId, date, ref: '', narration: '', optional: false, emode, header: '', alloc: '', trackRef: '', priceLevel: '', lines: [this.blankLine()], sec: {} };
+    this.st = { typeId, date, ref: '', narration: '', optional: false, emode, header: '', alloc: '', trackRef: '', priceLevel: '', lines: [this.blankLine()], sec: {},
+      orderIds: [], dueDate: '', pos: '', shipTo: '' };
     for (const s of this.sectionsFor(emode)) this.st.sec[s] = [this.blankRow()];
     if (emode === 'item' && !base.invOnly) { const a = this.defaultAlloc(base); if (a) this.st.alloc = a; }
     this.dirty = false;
@@ -50,7 +51,7 @@ class VoucherScreen extends Screen {
     const b = this.b; const base = LK.BASE_BY_NAME[b.vtype(v.typeId).base];
     const name = id => (b.ledger(id) || {}).name || '';
     const st = { typeId: v.typeId, date: v.date, ref: v.ref || '', narration: v.narration || '', optional: !!v.optional, emode: 'double', header: '', alloc: '', trackRef: v.trackRef || '',
-      priceLevel: v.priceLevel || '', lines: [], sec: {} };
+      priceLevel: v.priceLevel || '', lines: [], sec: {}, orderIds: (v.orderIds || []).slice(), dueDate: v.dueDate || '', pos: v.pos ? LK.stateLabel(v.pos) : '', shipTo: name(v.shipToId) };
     const hs = base.header === 'Dr' ? 1 : -1;
     const hasItems = v.items && v.items.length;
     if (base.special || base.invOnly || (hasItems && v.mode === 'item')) {
@@ -83,6 +84,89 @@ class VoucherScreen extends Screen {
     st.lines.push(this.blankLine());
     this.st = st;
     if (isAlter && v.cancelled) this.readOnly = true;
+    // tax lines that still equal the computed tax keep following the items when they change
+    if (st.emode === 'item' && this.isGstBase()) {
+      const g = this.gstPreview(); const exp = g && (g.expected || g.computed);
+      if (exp) for (const ln of st.lines) { const l = ln.ledger && b.ledgerByName(ln.ledger); const hd = l && b.taxHead(l.id); if (hd && LK.parseAmount(ln.amount) === { IGST: exp.i, CGST: exp.c, SGST: exp.s, Cess: exp.cs }[hd]) ln.auto = true; }
+      this._gp = undefined;
+    }
+  }
+
+  // ------------------------------------------------------------ GST and orders
+  get gstOn() { return !!(this.b.gstOn && this.b.gstOn()); }
+  isGstBase() { return this.gstOn && ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(this.vtype.base); }
+  orderSideFor() { const n = this.vtype.base; return ['Sales', 'Delivery Note'].includes(n) ? 'sale' : ['Purchase', 'Receipt Note'].includes(n) ? 'purchase' : null; }
+  showOrders() { return this.st.emode === 'item' && !!this.f.orderProcessing && this.inventoryOn && !!this.orderSideFor(); }
+  showShipTo() { return this.isGstBase() && !!this.f.shipTo && ['Sales', 'Credit Note'].includes(this.vtype.base) && (this.st.emode === 'item' || this.st.emode === 'single'); }
+  orderText() { return this.st.orderIds.map(id => this.b.voucher(id)).filter(Boolean).map(o => this.b.orderNo(o)).join(', '); }
+  /** The voucher as entered so far, for GST computation (null while incomplete). */
+  gstDraft() {
+    const b = this.b, st = this.st;
+    try {
+      const items = this.isInvMode() ? this.buildItems() : [];
+      const entries = this.buildEntries();
+      const party = b.ledgerByName(st.header); const alloc = b.ledgerByName(st.alloc); const ship = st.shipTo && b.ledgerByName(st.shipTo);
+      return { typeId: st.typeId, date: st.date, items, entries, partyId: party && (st.emode === 'item' || st.emode === 'single') ? party.id : null,
+        allocLedgerId: alloc && st.emode === 'item' ? alloc.id : null, pos: LK.stateCode(st.pos) || '', shipToId: ship ? ship.id : null };
+    } catch (e) { return null; }
+  }
+  gstPreview() {
+    if (!this.isGstBase()) return null;
+    if (this._gp !== undefined) return this._gp;
+    const d = this.gstDraft();
+    try { this._gp = d ? this.b.gstCompute(d) : null; } catch (e) { this._gp = null; }
+    return this._gp;
+  }
+  posHint() {
+    const g = this.gstPreview(); if (!g) return this.st.pos ? '' : 'Auto: from the party\'s state';
+    return (this.st.pos ? '' : 'Auto: ' + LK.stateLabel(g.pos) + '  ·  ') + (g.inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + ' + (this.b.companyStateIsUT() ? 'UTGST' : 'SGST') + ')') + (g.rcm ? '  ·  Reverse charge' : '') + (g.zero ? '  ·  Zero-rated' : '');
+  }
+  /** Keeps automatic tax lines in an item invoice equal to the computed tax; `add` inserts the tax ledgers that are missing. */
+  syncTaxLines(add) {
+    if (!this.isGstBase() || this.st.emode !== 'item' || this.readOnly) return;
+    const b = this.b; const L = this.st.lines;
+    add = add || L.some(l => l.auto && l.ledger);
+    if (!add) return;
+    const g = this.gstPreview(); if (!g || g.status === 'none') return;
+    const exp = g.expected || g.computed; const want = { IGST: exp.i, CGST: exp.c, SGST: exp.s, Cess: exp.cs };
+    const have = {};
+    for (const l of L) { const x = l.ledger && b.ledgerByName(l.ledger); const hd = x && b.taxHead(x.id); if (hd && !have[hd]) have[hd] = l; }
+    const missing = []; const ids = b.gstTaxLedgers(); let changed = false;
+    for (const hd of ['IGST', 'CGST', 'SGST', 'Cess']) {
+      const l = have[hd];
+      if (l && l.auto) { const a = want[hd] ? LK.fmtAmount(want[hd]) : null; if (!a) { L.splice(L.indexOf(l), 1); changed = true; } else if (l.amount !== a) { l.amount = a; changed = true; } }
+      else if (!l && want[hd]) {
+        if (!ids[hd]) { missing.push(hd); continue; }
+        const nl = { side: 'Dr', ledger: b.ledger(ids[hd]).name, amount: LK.fmtAmount(want[hd]), auto: true };
+        const bi = L.findIndex(x => !x.ledger); if (bi >= 0) L.splice(bi, 0, nl); else L.push(nl);
+        changed = true;
+      }
+    }
+    if (missing.length && !this._warnedTax) { this._warnedTax = true; Toast.show('No ' + missing.join('/') + ' tax ledger yet: F11 > GST Details can create them', true); }
+    if (changed) this.dirty = true;
+  }
+  async addOrder(p) {
+    const b = this.b; const st = this.st;
+    if (!st.orderIds.includes(p.order.id)) st.orderIds.push(p.order.id);
+    if (!st.header && p.order.partyId) st.header = (b.ledger(p.order.partyId) || {}).name || '';
+    const sec = st.sec.i || (st.sec.i = []);
+    for (let i = sec.length - 1; i >= 0; i--) if (!sec[i].item) sec.splice(i, 1);
+    for (const l of p.lines) {
+      const it = b.item(l.itemId); const g = b.godown(l.godownId) || b.mainGodown();
+      sec.push({ item: it.name, godown: g.name, batch: '', qty: l.pending, rate: l.rate, discBp: l.discBp || 0, amount: LK.lineAmount(l.pending, l.rate, l.discBp || 0), expiry: '', mfg: '' });
+    }
+    this.dirty = true; this.render(); this.focus('ord');
+    Toast.show('Pending items of order ' + p.orderNo + ' added');
+  }
+  taxAnalysis() {
+    if (!this.isGstBase()) { Toast.show(this.gstOn ? 'GST does not apply to ' + this.vtype.name + ' vouchers' : GST_OFF_MSG); return; }
+    this._gp = undefined; const g = this.gstPreview();
+    if (!g) { Toast.show('Enter the party and at least one item or ledger first', true); return; }
+    taxAnalysis(g, 'Tax Analysis: ' + this.vtype.name);
+  }
+  printThis() {
+    if (!this.alterId) { Toast.show('Save the voucher first (Ctrl+A). F11 "Print voucher after saving" opens the print preview for each new voucher.'); return; }
+    App.push(new InvoicePrintScreen(this.alterId));
   }
 
   // ------------------------------------------------------------ helpers
@@ -163,6 +247,10 @@ class VoucherScreen extends Screen {
     if (base.ref && st.emode !== 'sj' && st.emode !== 'phys') f.push('ref');
     if (st.emode === 'item' && this.f.trackingNumbers && !base.invOnly) f.push('trk');
     if (st.emode === 'single' || st.emode === 'item') f.push('hdr');
+    if (base.order) f.push('due');
+    if (this.showOrders()) f.push('ord');
+    if (this.showShipTo()) f.push('shp');
+    if (this.isGstBase()) f.push('pos');
     if (st.emode === 'item' && this.f.priceLevels && base.priceSide === 'sale' && this.b.d.priceLevels.length) f.push('plv');
     if (st.emode === 'item' && !base.invOnly) f.push('alc');
     for (const s of this.sectionsFor(st.emode)) st.sec[s].forEach((r, n) => f.push(...this.rowFields(s, n, r)));
@@ -186,6 +274,9 @@ class VoucherScreen extends Screen {
     const inv = this.isInvMode();
     this.title = (inv && base.invOnly ? 'Inventory Voucher ' : 'Accounting Voucher ') + (this.alterId ? 'Alteration' : 'Creation');
     this.normalize();
+    this._gp = undefined;
+    this.syncTaxLines(false);
+    this.normalize();
     const number = this.alterId ? b.voucher(this.alterId).number : b.nextNumber(st.typeId, st.date);
     const inp = (fid, value, cls) => h('input', { class: 'finput' + (cls ? ' ' + cls : ''), value: value == null ? '' : value, dataset: { fid }, autocomplete: 'off', spellcheck: 'false',
       readonly: this.readOnly || fid.endsWith('.s'), oninput: e => this.onInput(fid, e.target.value), onmousedown: () => setTimeout(() => this.focus(fid), 0) });
@@ -202,6 +293,10 @@ class VoucherScreen extends Screen {
       fields.appendChild(h('div', { class: 'vrow' }, h('label', { text: base.headerLabel || 'Party A/c name' }), inp('hdr', st.header)));
       fields.appendChild(h('div', { class: 'curbal', text: st.header ? this.curBalText(st.header).replace('Cur Bal', 'Current balance') : '' }));
     }
+    if (base.order) fields.appendChild(h('div', { class: 'vrow' }, h('label', { text: 'Due on' }), inp('due', st.dueDate ? LK.fmtDateLong(st.dueDate) : '')));
+    if (this.showOrders()) fields.appendChild(h('div', { class: 'vrow' }, h('label', { text: 'Order No(s).' }), inp('ord', this.orderText())));
+    if (this.showShipTo()) fields.appendChild(h('div', { class: 'vrow' }, h('label', { text: 'Consignee (Ship to)' }), inp('shp', st.shipTo)));
+    if (this.isGstBase()) { fields.appendChild(h('div', { class: 'vrow' }, h('label', { text: 'Place of Supply' }), inp('pos', st.pos))); fields.appendChild(h('div', { class: 'curbal', text: this.posHint() })); }
     if (this.fieldOrder().includes('plv')) fields.appendChild(h('div', { class: 'vrow' }, h('label', { text: 'Price Level' }), inp('plv', st.priceLevel)));
     if (st.emode === 'item' && !base.invOnly) fields.appendChild(h('div', { class: 'vrow' }, h('label', { text: base.allocLabel }), inp('alc', st.alloc)));
     const body = h('div', { class: 'vlines' });
@@ -306,6 +401,13 @@ class VoucherScreen extends Screen {
     const p = this.parseFid(fid);
     if (fid === 'hdr') return { title: 'List of Ledger Accounts', items: this.ledgerItems('hdr'), create: 'ledger' };
     if (fid === 'alc') return { title: 'List of Ledger Accounts', items: this.ledgerItems('hdr'), create: 'ledger' };
+    if (fid === 'ord') {
+      const party = this.b.ledgerByName(this.st.header);
+      const pend = this.b.pendingOrders(this.orderSideFor(), party ? party.id : null, this.st.date, this.alterId).filter(x => !this.st.orderIds.includes(x.order.id));
+      return { title: 'Pending Orders', items: [{ label: 'End of List', eol: true }].concat(pend.map(x => ({ label: x.orderNo, sub: LK.fmtDate(x.order.date) + ' · ' + x.lines.length + ' item(s) pending', value: x }))) };
+    }
+    if (fid === 'pos') return { title: 'Place of Supply', items: [{ label: 'Auto (from party)' }].concat(stateItems()) };
+    if (fid === 'shp') return { title: 'Consignee (Ship to)', items: [{ label: 'Same as Buyer' }].concat(this.ledgerItems('hdr').filter(x => /Sundry Debtors|Sundry Creditors/.test(x.sub || '') || this.b.ledgerByName(x.label).state)), create: 'ledger' };
     if (fid === 'plv') return { title: 'Price Levels', items: [{ label: 'Not Applicable' }].concat(this.b.d.priceLevels.map(l => ({ label: l }))) };
     if (!p) return null;
     if (p.sec === 'l' && p.fld === 'l') return { title: 'List of Ledger Accounts', items: this.ledgerItems('line'), create: 'ledger' };
@@ -331,7 +433,7 @@ class VoucherScreen extends Screen {
       const p = this.parseFid(fid);
       const isLine = p && (p.fld === 'l' || p.fld === 'it');
       const hasRows = p && (p.sec === 'l' ? this.st.lines.some(l => l.ledger) : (this.st.sec[p.sec] || []).some(r => r.item));
-      this.lp.show({ title: L.title, items: L.items, filter: '', selectLabel: el.value || (isLine && hasRows ? 'End of List' : ''),
+      this.lp.show({ title: L.title, items: L.items, filter: '', selectLabel: fid === 'ord' ? 'End of List' : fid === 'pos' && !el.value ? 'Auto (from party)' : fid === 'shp' && !el.value ? 'Same as Buyer' : (el.value || (isLine && hasRows ? 'End of List' : '')),
         onCreate: this.readOnly || !L.create ? null : () => this.createMaster(fid, L.create), createLabel: L.create === 'item' ? 'Stock Item' : L.create === 'godown' ? 'Godown' : 'Ledger',
         onClickPick: it => { el.value = it.label; this.enter(); } });
       this.lp.allowNew = !!L.allowNew;
@@ -361,8 +463,16 @@ class VoucherScreen extends Screen {
     }
     if (fid === 'alc') { this.st.alloc = name; this.render(); this.focus(this.next('alc')); return; }
     if (fid === 'plv') { this.st.priceLevel = name === 'Not Applicable' ? '' : name; this.render(); this.focus(this.next('plv')); return; }
+    if (fid === 'pos') { this.st.pos = name === 'Auto (from party)' ? '' : name; this.render(); this.focus(this.next('pos')); return; }
+    if (fid === 'shp') { this.st.shipTo = name === 'Same as Buyer' ? '' : name; this.render(); this.focus(this.next('shp')); return; }
     if (p.sec === 'l') {
-      const ln = this.st.lines[p.n]; ln.ledger = name;
+      const ln = this.st.lines[p.n]; ln.ledger = name; ln.auto = false;
+      const tl = this.isGstBase() && this.b.ledgerByName(name); const hd = tl && this.b.taxHead(tl.id);
+      if (hd) {
+        this._gp = undefined; const g = this.gstPreview(); const exp = g && (g.expected || g.computed);
+        const a = exp ? { IGST: exp.i, CGST: exp.c, SGST: exp.s, Cess: exp.cs }[hd] : 0;
+        if (a) { ln.amount = LK.fmtAmount(a); if (this.st.emode === 'item') ln.auto = true; if (this.st.emode === 'double') ln.side = this.base.header === 'Dr' ? 'Cr' : 'Dr'; }
+      }
       if (this.st.emode === 'double' && !this.amountOf(ln)) {
         const t = this.totalsExcept(p.n); const diff = t.dr - t.cr;
         if (diff > 0 && ln.side === 'Cr') ln.amount = LK.fmtAmount(diff);
@@ -416,7 +526,10 @@ class VoucherScreen extends Screen {
     const all = order.reduce((s, x) => s + this.st.sec[x].filter(r => r.item).length, 0);
     if (sec === 's') { this.focus('d0.it'); const d0 = this.st.sec.d.findIndex(r => !r.item); this.focus('d' + (d0 < 0 ? 0 : d0) + '.it'); return; }
     if (!all) { Toast.show('Enter at least one stock item', true); return; }
-    if (this.st.emode === 'item' && !this.base.invOnly) { const k = this.st.lines.findIndex(l => !l.ledger); this.focus('l' + (k < 0 ? 0 : k) + '.l'); return; }
+    if (this.st.emode === 'item' && !this.base.invOnly) {
+      if (this.isGstBase()) { this._gp = undefined; this.syncTaxLines(true); this.render(); }
+      const k = this.st.lines.findIndex(l => !l.ledger); this.focus('l' + (k < 0 ? 0 : k) + '.l'); return;
+    }
     this.focus('narr');
   }
   async enter() {
@@ -424,6 +537,17 @@ class VoucherScreen extends Screen {
     if (this.readOnly) { if (fid !== 'narr') this.focus(this.next(fid)); return; }
     if (fid === 'ref') { this.st.ref = el.value; this.focus(this.next(fid)); return; }
     if (fid === 'trk') { this.st.trackRef = el.value.trim(); this.focus(this.next(fid)); return; }
+    if (fid === 'due') {
+      const raw = el.value.trim();
+      if (!raw) this.st.dueDate = '';
+      else { const d = LK.parseDate(raw, this.st.dueDate || this.st.date); if (!d) { Toast.show('Invalid date', true); return; } this.st.dueDate = d; }
+      this.dirty = true; this.render(); this.focus(this.next(fid)); return;
+    }
+    if (fid === 'ord') {
+      const it = this.lp.current();
+      if (!it || it.eol) { this.render(); this.focus(this.next(fid)); return; }
+      return this.addOrder(it.value);
+    }
     if (fid === 'narr') { this.st.narration = el.value; return this.askAccept(); }
     const p = this.parseFid(fid);
     const L = this.listFor(fid);
@@ -458,6 +582,7 @@ class VoucherScreen extends Screen {
     const v = LK.parseAmount(raw);
     if (this.st.emode === 'item') { if (!v) { Toast.show('Enter an amount (use a minus sign to reduce the bill)', true); return; } }
     else if (!v || v <= 0) { Toast.show('Enter a valid amount', true); return; }
+    if (ln.auto && LK.fmtAmount(v) !== ln.amount) ln.auto = false;
     ln.amount = LK.fmtAmount(v);
     this.normalize();
     const nextIdx = this.st.lines.findIndex((l, j) => j > p.n && !l.ledger);
@@ -550,10 +675,11 @@ class VoucherScreen extends Screen {
     if (kind === 'godown') return Actions.createGodown({ name: typed, onCreated: done });
     const base = this.vtype.base;
     let groupName = '';
-    if (fid === 'alc') groupName = this.base.allocLabel === 'Sales ledger' ? 'Sales Accounts' : 'Purchase Accounts';
+    if (fid === 'shp') groupName = 'Sundry Debtors';
+    else if (fid === 'alc') groupName = this.base.allocLabel === 'Sales ledger' ? 'Sales Accounts' : 'Purchase Accounts';
     else if (fid === 'hdr' && (base === 'Payment' || base === 'Receipt' || base === 'Contra')) groupName = 'Bank Accounts';
-    else if (fid === 'hdr' && ['Sales', 'Debit Note', 'Delivery Note', 'Rejection In', 'Material Out'].includes(base)) groupName = 'Sundry Debtors';
-    else if (fid === 'hdr' && ['Purchase', 'Credit Note', 'Receipt Note', 'Rejection Out', 'Material In'].includes(base)) groupName = 'Sundry Creditors';
+    else if (fid === 'hdr' && ['Sales', 'Debit Note', 'Delivery Note', 'Rejection In', 'Material Out', 'Sales Order'].includes(base)) groupName = 'Sundry Debtors';
+    else if (fid === 'hdr' && ['Purchase', 'Credit Note', 'Receipt Note', 'Rejection Out', 'Material In', 'Purchase Order'].includes(base)) groupName = 'Sundry Creditors';
     Actions.createLedger({ name: typed, groupName, onCreated: done });
   }
   // ------------------------------------------------------------ voucher type and mode changes
@@ -671,6 +797,7 @@ class VoucherScreen extends Screen {
     if (this.cur === 'narr') this.st.narration = c.value;
     if (this.cur === 'ref') this.st.ref = c.value;
     if (this.cur === 'trk') this.st.trackRef = c.value.trim();
+    if (this.cur === 'due' && c.value.trim()) { const d = LK.parseDate(c.value.trim(), this.st.dueDate || this.st.date); if (d) this.st.dueDate = d; }
     const p = this.parseFid(this.cur);
     if (p && p.sec !== 'l' && ['q', 'r', 'am', 'dc'].includes(p.fld) && c.value.trim()) {
       const r = this.st.sec[p.sec][p.n]; const it = this.b.itemByName(r.item);
@@ -722,22 +849,33 @@ class VoucherScreen extends Screen {
         }
       }
     }
+    if (this.isGstBase() && !st.optional) {
+      this._gp = undefined; const g = this.gstPreview();
+      if (g && g.status === 'uncertain') {
+        const msgs = g.issues.filter(x => x.level === 'error').map(x => '• ' + x.msg).join('\n');
+        if (!(await Dialog.confirm('GST details are incomplete:\n' + msgs + '\n\nSave anyway? The voucher will be listed under Uncertain Transactions (Ctrl+O shows the tax analysis).', 'GST'))) { this.focus(); return; }
+      }
+    }
     try {
-      const party = b.ledgerByName(st.header); const alloc = b.ledgerByName(st.alloc);
+      const party = b.ledgerByName(st.header); const alloc = b.ledgerByName(st.alloc); const ship = st.shipTo ? b.ledgerByName(st.shipTo) : null;
       const v = b.saveVoucher({ id: this.alterId, typeId: st.typeId, date: st.date, ref: st.ref, narration: st.narration, entries, items,
-        mode: st.emode, optional: st.optional, partyId: party && (st.emode === 'item') ? party.id : null, allocLedgerId: alloc && st.emode === 'item' ? alloc.id : null,
-        trackRef: st.emode === 'item' ? st.trackRef : '', priceLevel: st.emode === 'item' ? st.priceLevel : '' });
+        mode: st.emode, optional: st.optional, partyId: party && (st.emode === 'item' || (st.emode === 'single' && this.isGstBase())) ? party.id : null, allocLedgerId: alloc && st.emode === 'item' ? alloc.id : null,
+        trackRef: st.emode === 'item' ? st.trackRef : '', priceLevel: st.emode === 'item' ? st.priceLevel : '',
+        orderIds: this.showOrders() ? st.orderIds.slice() : [], dueDate: this.base.order ? st.dueDate : '', pos: this.isGstBase() ? (LK.stateCode(st.pos) || '') : '',
+        shipToId: this.showShipTo() && ship ? ship.id : null });
       App.co.lastType = st.typeId;
       await App.persist();
       Toast.show((this.alterId ? 'Altered: ' : 'Saved: ') + b.voucherLabel(v));
       this.dirty = false;
-      if (this.alterId) { App.pop(); return; }
+      const printAfter = !!this.f.printAfterSave && !st.optional;
+      if (this.alterId) { App.pop(); if (printAfter) App.push(new InvoicePrintScreen(v.id)); return; }
       const keep = st.emode;
       this.newState(st.typeId, st.date);
       if (['single', 'double', 'item'].includes(keep) && this.defaultMode(this.base) !== keep && !this.base.invOnly && !this.base.special) {
         this.st.emode = keep; if (keep === 'item') this.st.sec = { i: [this.blankRow()] };
       }
       this.balCache = null; this.render(); this.focus(this.fieldOrder()[0]);
+      if (printAfter) App.push(new InvoicePrintScreen(v.id));
     } catch (e) { Toast.show(e.message, true); this.focus(); }
   }
   async escape() {
@@ -802,6 +940,7 @@ class VoucherScreen extends Screen {
       vb('Debit Note'), vb('Credit Note')
     ];
     if (inv) btns.push(vb('Stock Journal'), vb('Physical Stock'), vb('Delivery Note'), vb('Receipt Note'), vb('Rejection Out'), vb('Rejection In'));
+    if (inv && this.f.orderProcessing) btns.push(vb('Sales Order'), vb('Purchase Order'));
     btns.push(
       { key: 'Ctrl+H', label: 'Change Mode', run: () => this.toggleMode(), off: ro || !!(this.base.invOnly || this.base.special) },
       { key: 'Ctrl+L', label: this.st.optional ? 'Regular' : 'Optional', run: () => { this.st.optional = !this.st.optional; this.dirty = true; this.render(); this.focus(); }, off: ro },
@@ -811,6 +950,8 @@ class VoucherScreen extends Screen {
       { key: 'Alt+2', label: 'Duplicate', run: () => App.push(new VoucherScreen({ duplicateOf: this.alterId })), off: !this.alterId },
       { key: 'Ctrl+D', label: 'Remove Line', run: () => this.removeLine(), off: ro },
       { key: 'Alt+C', label: 'Create Master', run: () => this.altC(), off: ro });
+    if (this.gstOn) btns.push({ key: 'Ctrl+O', label: 'Tax Analysis', run: () => this.taxAnalysis(), off: !this.isGstBase() });
+    btns.push({ key: 'Alt+P', label: 'Print', run: () => this.printThis(), off: !this.alterId });
     if (inv) btns.push({ key: 'Alt+S', label: 'Stock Query', run: () => Actions.stockQuery(this.currentItem(), this.st.date) });
     if (this.st.emode === 'sj') btns.push({ key: 'Alt+V', label: 'Use BoM', run: () => { const p = this.parseFid(this.cur); const n = p && p.sec === 'd' ? p.n : this.st.sec.d.findIndex(r => r.item); this.fillFromBom(n < 0 ? 0 : n); } });
     return btns;
@@ -836,7 +977,7 @@ class VoucherScreen extends Screen {
     if (k === 'Enter' || k === 'Tab') { this.enter(); return true; }
     if (k === 'Escape') { this.escape(); return true; }
     if (k === 'Shift+Tab' || (k === 'ArrowUp' && !isList)) { this.focus(this.prev(fid)); return true; }
-    if (k === 'ArrowDown' && !isList) { const p = this.parseFid(fid); if (fid === 'narr' || fid === 'ref' || fid === 'trk' || (p && p.fld !== 's')) return true; this.focus(this.next(fid)); return true; }
+    if (k === 'ArrowDown' && !isList) { const p = this.parseFid(fid); if (fid === 'narr' || fid === 'ref' || fid === 'trk' || fid === 'due' || (p && p.fld !== 's')) return true; this.focus(this.next(fid)); return true; }
     if (isList) {
       if (k === 'ArrowDown') { this.lp.move(1); return true; }
       if (k === 'ArrowUp') { this.lp.move(-1); return true; }

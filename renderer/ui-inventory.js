@@ -18,7 +18,8 @@ function unitForm(id, opts) {
       { key: 'type', label: 'Type', type: 'select', required: true, readonly: !!u, list: () => ({ title: 'Types of Units', items: [{ label: 'Simple' }, { label: 'Compound' }] }) },
       { key: 'symbol', label: 'Symbol', type: 'text', required: true, visible: v => v.type !== 'Compound' },
       { key: 'formalName', label: 'Formal name', type: 'text', visible: v => v.type !== 'Compound' },
-      { key: 'uqc', label: 'Unit Quantity Code (UQC)', type: 'text', cls: 'short', visible: v => v.type !== 'Compound', help: 'Used in GST returns from v0.6, e.g. NOS, KGS, BOX' },
+      { key: 'uqc', label: 'Unit Quantity Code (UQC)', type: 'select', visible: v => v.type !== 'Compound', help: 'Reported in the GSTR-1 HSN summary',
+        list: () => ({ title: 'Unit Quantity Codes', items: [{ label: 'Not Applicable' }].concat(LK.GST_UQC.map(x => ({ label: x }))) }) },
       { key: 'decimals', label: 'Number of decimal places', type: 'number', cls: 'tiny', visible: v => v.type !== 'Compound', showZero: true },
       { key: 'first', label: 'First unit', type: 'select', required: true, readonly: !!u, list: simpleUnits, visible: v => v.type === 'Compound' },
       { key: 'conv', label: 'Conversion', type: 'number', readonly: !!u, visible: v => v.type === 'Compound' },
@@ -26,6 +27,7 @@ function unitForm(id, opts) {
     ],
     onAccept: v => {
       let res;
+      if (v.uqc === 'Not Applicable') v.uqc = '';
       if (u) res = b.alterUnit(u.id, { symbol: v.symbol, formalName: v.formalName, decimals: v.decimals, uqc: v.uqc });
       else if (v.type === 'Compound') res = b.createUnit({ compound: true, firstId: (b.unitBySymbol(v.first) || {}).id, secondId: (b.unitBySymbol(v.second) || {}).id, conv: v.conv });
       else res = b.createUnit({ symbol: v.symbol, formalName: v.formalName, decimals: v.decimals, uqc: v.uqc });
@@ -122,6 +124,11 @@ function itemForm(id, opts) {
   } : { name: opts.name || '', group: 'Primary', category: 'Not Applicable', unit: b.d.units[0] ? b.d.units[0].symbol : '', altUnit: 'Not Applicable', costing: 'Avg. Cost',
     batchWise: 'No', trackMfg: 'No', useExpiry: 'No', setBom: 'No', openGodown: b.mainGodown().name };
   const units = () => ({ title: 'List of Units', items: b.d.units.map(u => ({ label: u.symbol, sub: u.formalName })) });
+  const gi = (it && it.gst) || {}; const hist = gi.history || []; const cur = hist.length ? hist[hist.length - 1] : null;
+  Object.assign(values, { gstClass: gi.classId && b.gstClass(gi.classId) ? b.gstClass(gi.classId).name : 'Not Applicable', gstTaxability: cur ? cur.taxability : 'Not Applicable',
+    gstRate: cur ? cur.rate / 100 : 0, gstCess: cur ? cur.cessRate / 100 : 0, gstFrom: cur ? (cur.from || b.company.booksFrom) : b.company.booksFrom, gstType: gi.type || 'Goods' });
+  const gstOn = () => b.gstOn();
+  const ownRate = v => gstOn() && (!v.gstClass || v.gstClass === 'Not Applicable');
   const form = new FormScreen(it ? 'Stock Item Alteration' : 'Stock Item Creation', {
     heading: it ? 'Stock Item Alteration' : 'Stock Item Creation', kind: 'stock item', labelWidth: '210px', values,
     subtitle: multiAlloc ? 'Opening stock has ' + op.length + ' godown/batch allocations (imported) and is shown as a total.' : '',
@@ -138,7 +145,16 @@ function itemForm(id, opts) {
       { key: 'altBase', label: 'Conversion: where', type: 'number', cls: 'short', visible: v => v.altUnit && v.altUnit !== 'Not Applicable', help: 'units of the main unit…' },
       { key: 'altAlt', label: '= alternate units', type: 'number', cls: 'short', visible: v => v.altUnit && v.altUnit !== 'Not Applicable' },
       { key: 'partNo', label: 'Part number', type: 'text', cls: 'short' },
-      { key: 'hsn', label: 'HSN/SAC', type: 'text', cls: 'short', help: 'GST rates and tax use arrive in v0.6' },
+      { key: 'hsn', label: 'HSN/SAC', type: 'text', cls: 'short', help: 'Printed on invoices and reported in the GSTR-1 HSN summary' },
+      { key: 'gstClass', label: 'GST classification', type: 'select', col: 'right', sect: 'GST Details', visible: gstOn,
+        list: () => ({ title: 'GST Classifications', items: [{ label: 'Not Applicable' }].concat(b.d.gstClasses.map(c => ({ label: c.name, sub: (c.hsn || '') + ' ' + (c.taxability === 'Taxable' ? c.rate / 100 + '%' : c.taxability) }))),
+          onCreate: typed => Actions.createGstClass({ name: typed, onCreated: c => { form.pendingSelect = { key: 'gstClass', label: c.name }; } }), createLabel: 'GST Classification' }) },
+      { key: 'gstTaxability', label: 'Taxability', type: 'select', col: 'right', visible: ownRate, list: () => ({ title: 'Taxability', items: ['Not Applicable'].concat(LK.GST_TAXABILITY).map(x => ({ label: x })) }) },
+      { key: 'gstRate', label: 'GST rate (%)', type: 'number', col: 'right', cls: 'short', showZero: true, visible: v => ownRate(v) && v.gstTaxability === 'Taxable' },
+      { key: 'gstCess', label: 'Cess (%)', type: 'number', col: 'right', cls: 'short', visible: v => ownRate(v) && v.gstTaxability === 'Taxable' },
+      { key: 'gstFrom', label: 'Applicable from', type: 'date', col: 'right', cls: 'short', visible: v => ownRate(v) && v.gstTaxability !== 'Not Applicable',
+        help: (hist.length ? 'History: ' + gstHistoryText(hist) + '. ' : '') + 'A new date adds a rate change; the same date corrects the rate' },
+      { key: 'gstType', label: 'Type of supply', type: 'select', col: 'right', visible: gstOn, list: () => ({ title: 'Type of Supply', items: [{ label: 'Goods' }, { label: 'Services' }] }) },
       { key: 'batchWise', label: 'Maintain in batches', type: 'yesno', col: 'right', sect: 'Behaviour', visible: () => F.batches },
       { key: 'trackMfg', label: 'Track date of manufacture', type: 'yesno', col: 'right', visible: v => F.batches && v.batchWise === 'Yes' },
       { key: 'useExpiry', label: 'Use expiry dates', type: 'yesno', col: 'right', visible: v => F.batches && v.batchWise === 'Yes' },
@@ -165,6 +181,22 @@ function itemForm(id, opts) {
         altConv: alt ? { base: v.altBase, alt: v.altAlt } : null, partNo: v.partNo, hsn: v.hsn, costing: v.costing,
         batchWise: F.batches && v.batchWise, trackMfg: F.batches && v.batchWise && v.trackMfg, useExpiry: F.batches && v.batchWise && v.useExpiry,
         stdCost: v.stdCost, stdPrice: v.stdPrice, reorderLevel: Math.round((v.reorderLevel || 0) * QU()) };
+      if (b.gstOn()) {
+        const cls = v.gstClass && v.gstClass !== 'Not Applicable' ? b.gstClassByName(v.gstClass) : null;
+        let history = hist.map(x => Object.assign({}, x));
+        if (!cls) {
+          if (v.gstTaxability && v.gstTaxability !== 'Not Applicable') {
+            const from = v.gstFrom || b.company.booksFrom;
+            const entry = { from, taxability: v.gstTaxability, rate: Math.round((v.gstRate || 0) * 100), cessRate: Math.round((v.gstCess || 0) * 100) };
+            const curFrom = cur ? (cur.from || b.company.booksFrom) : null;
+            let i = history.findIndex(x => x.from === from);
+            if (i < 0 && cur && from === curFrom) i = history.length - 1;
+            if (i >= 0) history[i] = Object.assign(entry, { from: history[i].from || from }); else history.push(entry);
+            if (entry.taxability === 'Taxable') { const rc = LK.gstRateCheck(entry.rate, from > App.date() ? from : App.date()); if (rc.warn) Toast.show(rc.warn); }
+          } else history = [];
+        }
+        f.gst = cls || history.length || v.gstType === 'Services' ? { classId: cls ? cls.id : null, type: v.gstType, history } : null;
+      }
       if (!multiAlloc) {
         const qty = Math.round((v.openQty || 0) * QU());
         const g = F.multiGodowns && v.openGodown ? b.godownByName(v.openGodown) : b.mainGodown();
@@ -522,7 +554,8 @@ function inventoryBooksMenu() {
     reg('Stock Transfers (Stock Journal)', 'T', 'Stock Journal'), reg('Physical Stock Register', 'P', 'Physical Stock'),
     reg('Delivery Note Register', 'D', 'Delivery Note'), reg('Receipt Note Register', 'R', 'Receipt Note'),
     reg('Rejections In Register', 'J', 'Rejection In'), reg('Rejections Out Register', 'O', 'Rejection Out'),
-    reg('Material In Register', 'M', 'Material In'), reg('Material Out Register', 'U', 'Material Out')] }] });
+    reg('Material In Register', 'M', 'Material In'), reg('Material Out Register', 'U', 'Material Out'),
+    Object.assign(reg('Sales Order Book', 'S', 'Sales Order'), { off: ordersOff(), offMsg: ORD_OFF_MSG }), Object.assign(reg('Purchase Order Book', 'E', 'Purchase Order'), { off: ordersOff(), offMsg: ORD_OFF_MSG })] }] });
 }
 function inventoryStatementsMenu() {
   return new MenuScreen('Statements of Inventory', { menuTitle: 'Statements of Inventory', sections: () => [{ items: [
@@ -531,5 +564,7 @@ function inventoryStatementsMenu() {
     { label: 'Movement Analysis', mn: 'M', run: () => App.push(Reports.movement()) },
     { label: 'Ageing Analysis', mn: 'A', run: () => App.push(Reports.ageing()) },
     { label: 'Reorder Status', mn: 'R', run: () => App.push(Reports.reorder()) },
-    { label: 'Negative Stock', mn: 'N', run: () => App.push(Reports.negativeStock()) }] }] });
+    { label: 'Negative Stock', mn: 'N', run: () => App.push(Reports.negativeStock()) },
+    { label: 'Sales Orders Outstanding', mn: 'S', off: ordersOff(), offMsg: ORD_OFF_MSG, run: () => App.push(Reports.ordersOutstanding('sale')) },
+    { label: 'Purchase Orders Outstanding', mn: 'P', off: ordersOff(), offMsg: ORD_OFF_MSG, run: () => App.push(Reports.ordersOutstanding('purchase')) }] }] });
 }

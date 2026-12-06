@@ -26,7 +26,7 @@ test('predefined masters match Tally', () => {
   assert.equal(b.groupChildren(null).length, 15);
   assert.ok(b.ledgerByName('Cash'));
   assert.ok(b.ledgerByName('Profit & Loss A/c'));
-  assert.equal(b.d.voucherTypes.length, 16);
+  assert.equal(b.d.voucherTypes.length, 18);
   assert.equal(b.natureOfGroup(b.groupByName('Sundry Debtors').id), 'A');
   assert.equal(b.natureOfGroup(b.groupByName('Sundry Creditors').id), 'L');
 });

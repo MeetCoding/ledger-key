@@ -84,6 +84,15 @@ ipcMain.handle('file:open', async (e, opts) => {
   if (r.canceled || !r.filePaths.length) return null;
   return { name: path.basename(r.filePaths[0]), content: readText(r.filePaths[0]) };
 });
+ipcMain.handle('file:openImage', async (e, opts) => {
+  const r = await dlg().showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }] });
+  if (r.canceled || !r.filePaths.length) return null;
+  const f = r.filePaths[0];
+  const buf = fs.readFileSync(f);
+  if (buf.length > 2 * 1024 * 1024) throw new Error('Image is larger than 2 MB');
+  const ext = path.extname(f).slice(1).toLowerCase().replace('jpg', 'jpeg');
+  return { name: path.basename(f), dataUrl: 'data:image/' + ext + ';base64,' + buf.toString('base64') };
+});
 ipcMain.handle('file:saveToFolder', async (e, opts) => {
   const r = await dlg().showOpenDialog(win, { title: opts.title || 'Select folder', properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths.length) return null;

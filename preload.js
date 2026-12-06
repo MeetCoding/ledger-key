@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('lkHost', {
   setSettings: obj => ipcRenderer.invoke('settings:set', obj),
   saveFile: opts => ipcRenderer.invoke('file:save', opts),
   openFile: opts => ipcRenderer.invoke('file:open', opts),
+  openImage: () => ipcRenderer.invoke('file:openImage'),
   saveToFolder: opts => ipcRenderer.invoke('file:saveToFolder', opts),
   printPdf: opts => ipcRenderer.invoke('print:pdf', opts),
   print: () => ipcRenderer.invoke('print:print'),

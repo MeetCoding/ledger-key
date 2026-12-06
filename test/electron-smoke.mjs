@@ -45,11 +45,35 @@ const body = await win.textContent('#overlays .d-body').catch(() => '');
 check(/Ledgers created: 2/.test(body) && /not found/.test(body), 'Tally XML read from disk; vouchers needing missing ledgers are reported, not imported: ' + body.replace(/\n/g, '; ').slice(0, 160));
 await k('Enter');
 await win.screenshot({ path: '/tmp/lk-shots/20-electron.png' });
+// v0.6: logo image read from disk, GST return JSON and tax invoice PDF written through the real dialogs
+fs.copyFileSync(new URL('../renderer/icon.png', import.meta.url), path.join(out, 'open-me.png'));
+const img = await win.evaluate(() => Store.openImage());
+check(img && img.dataUrl.startsWith('data:image/png;base64,') && img.dataUrl.length > 1000, 'logo image read from disk as a data URL');
+const vid = await win.evaluate(async logo => {
+  const b = App.books; b.company.state = 'Gujarat'; b.company.logo = logo; b.setCompanyGst({ gstin: '24AAACL1234A1ZF' }); const t = b.ensureGstLedgers();
+  const s = b.createLedger({ name: 'GST Sales', groupId: b.groupByName('Sales Accounts').id, gst: { taxability: 'Taxable', rate: 1800, hsn: '8517' } });
+  const p = b.createLedger({ name: 'Mumbai Buyer', groupId: b.groupByName('Sundry Debtors').id, state: 'Maharashtra', regType: 'Regular', gstin: '27AABCS9876B1Z3' });
+  const v = b.saveVoucher({ typeId: b.vtypeByName('Sales').id, date: b.company.booksFrom, partyId: p.id, mode: 'single',
+    entries: [{ ledgerId: p.id, amount: 118000 }, { ledgerId: s.id, amount: -100000 }, { ledgerId: t.IGST, amount: -18000 }] });
+  await App.persist(); return v.id;
+}, img.dataUrl);
+const fp = await win.evaluate(() => { const d = App.books.company.booksFrom; return d.slice(5, 7) + d.slice(0, 4); });
+await win.evaluate(() => { const d = App.books.company.booksFrom; return Actions.exportGstJson('gstr1', App.books.gstPeriod(d)); });
+await win.waitForTimeout(300);
+const jf = path.join(out, 'GSTR1_24AAACL1234A1ZF_' + fp + '.json');
+const jj = fs.existsSync(jf) ? JSON.parse(fs.readFileSync(jf, 'utf8')) : null;
+check(jj && jj.b2b[0].ctin === '27AABCS9876B1Z3' && jj.b2b[0].inv[0].itms[0].itm_det.iamt === 180, 'GSTR-1 JSON written to disk (' + path.basename(jf) + ')');
+await win.evaluate(id => App.push(new InvoicePrintScreen(id)), vid); await win.waitForTimeout(400);
+await win.screenshot({ path: '/tmp/lk-shots/22-electron-invoice.png' });
+await win.evaluate(() => App.top().pdf()); await win.waitForTimeout(1200);
+const ipdf = fs.readdirSync(out).find(f => /^Tax Invoice/.test(f) && f.endsWith('.pdf'));
+check(ipdf && fs.readFileSync(path.join(out, ipdf)).slice(0, 4).toString() === '%PDF', 'tax invoice saved as PDF: ' + ipdf);
+if (ipdf) fs.copyFileSync(path.join(out, ipdf), '/tmp/lk-shots/invoice.pdf');
 await app.close();
 // relaunch: company reopens from disk
 ({ app, win } = await launch());
 check((await win.textContent('#crumb-company')) === 'Disk Test Co', 'company re-opened from disk after restart');
 await app.close();
-fs.copyFileSync(path.join(out, fs.readdirSync(out).find(f => f.endsWith('.pdf'))), '/tmp/lk-shots/balance-sheet.pdf');
+fs.copyFileSync(path.join(out, fs.readdirSync(out).find(f => f.endsWith('Balance Sheet.pdf'))), '/tmp/lk-shots/balance-sheet.pdf');
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

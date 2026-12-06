@@ -88,7 +88,9 @@ function mastersMenu(mode) {
         { label: 'Price Levels', mn: 'P', off: invOff() || !App.books.d.features.priceLevels, offMsg: 'Turn on "Use price levels" in F11', run: () => Actions.priceLevels() },
         { label: 'Price List', mn: 'R', off: invOff() || !App.books.d.features.priceLevels, offMsg: 'Turn on "Use price levels" in F11', run: () => Actions.priceList() },
         { label: 'Bill of Materials', mn: 'B', off: invOff() || !App.books.d.features.bom, offMsg: 'Turn on "Use bill of materials" in F11', run: () => Actions.chooseItem('Bill of Materials for').then(it => it && Actions.bom(it.id)) }] },
-      { header: 'Statutory Masters', items: [{ label: 'GST Registration', off: true, offMsg: OFF.gst }, { label: 'GST Classification', off: true, offMsg: OFF.gst }] }
+      { header: 'Statutory Masters', items: [
+        { label: 'GST Details', mn: 'D', off: gstOff(), offMsg: GST_OFF_MSG, run: () => Actions.gstDetails() },
+        { label: 'GST Classification', mn: 'C', off: gstOff(), offMsg: GST_OFF_MSG, run: () => create ? Actions.createGstClass() : Actions.chooseGstClass('Alter GST Classification').then(c => c && Actions.alterGstClass(c.id)) }] }
     ]
   });
 }
@@ -110,7 +112,7 @@ function moreReportsMenu() {
       { label: 'Edit Log', mn: 'L', run: () => App.push(Reports.editLog()) }] },
     { header: 'Inventory', items: [{ label: 'Inventory Books', mn: 'I', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(inventoryBooksMenu()) },
       { label: 'Statements of Inventory', mn: 'Y', off: invOff(), offMsg: INV_OFF_MSG, run: () => App.push(inventoryStatementsMenu()) }] },
-    { header: 'Statutory', items: [{ label: 'GST Reports', off: true, offMsg: OFF.gst }, { label: 'TDS Reports', off: true, offMsg: 'TDS arrives in v0.9' }] }
+    { header: 'Statutory', items: [{ label: 'GST Reports', mn: 'G', off: gstOff(), offMsg: GST_OFF_MSG, run: () => App.push(gstReportsMenu()) }, { label: 'TDS Reports', off: true, offMsg: 'TDS arrives in v0.9' }] }
   ] });
 }
 function accountBooksMenu() {
@@ -209,8 +211,18 @@ function ledgerForm(id, opts) {
   const isBank = v => { const g = groupName(v.group); return !!g && (b.isUnder(g.id, 'Bank Accounts') || b.isUnder(g.id, 'Bank OD A/c')); };
   const isParty = v => { const g = groupName(v.group); return !!g && (b.isUnder(g.id, 'Sundry Debtors') || b.isUnder(g.id, 'Sundry Creditors')); };
   const revenue = v => { const n = natOf(v); return n === 'I' || n === 'E'; };
-  const values = l ? Object.assign({}, l, { group: l.isPnL ? 'Primary' : b.group(l.groupId).name, openingAmt: Math.abs(l.opening || 0), openingSide: (l.opening || 0) < 0 ? 'Cr' : 'Dr' })
-    : { name: opts.name || '', group: opts.groupName || '', openingSide: 'Dr', country: 'India' };
+  const under = (v, name) => { const g = groupName(v.group); return !!g && b.isUnder(g.id, name); };
+  const gstOn = () => b.gstOn();
+  const isDuty = v => under(v, 'Duties & Taxes');
+  const isSalesPurch = v => under(v, 'Sales Accounts') || under(v, 'Purchase Accounts');
+  const gx = (l && l.gst) || {};
+  const yn = x => x ? 'Yes' : 'No';
+  const gstVals = { gstHead: gx.head ? (gx.head === 'SGST' ? 'SGST/UTGST' : gx.head) : 'Not Applicable', gstTaxability: gx.taxability || 'Not Applicable', gstRate: (gx.rate || 0) / 100,
+    gstCess: (gx.cessRate || 0) / 100, gstHsn: gx.hsn || '', gstType: gx.type || 'Goods', gstInelig: yn(gx.itcIneligible), gstApportion: yn(gx.apportion), gstRcm: yn(gx.rcm), partyRcm: yn(gx.rcm) };
+  const values = l ? Object.assign({}, l, { group: l.isPnL ? 'Primary' : b.group(l.groupId).name, openingAmt: Math.abs(l.opening || 0), openingSide: (l.opening || 0) < 0 ? 'Cr' : 'Dr' }, gstVals)
+    : Object.assign({ name: opts.name || '', group: opts.groupName || '', openingSide: 'Dr', country: 'India' }, gstVals);
+  const taxable = v => gstOn() && revenue(v) && v.gstTaxability === 'Taxable';
+  const hasTaxability = v => gstOn() && revenue(v) && v.gstTaxability && v.gstTaxability !== 'Not Applicable';
   if (!l && opts.groupName) { const n = natOf(values); values.openingSide = n === 'L' ? 'Cr' : 'Dr'; }
   const groups = () => ({ title: 'List of Groups', createLabel: 'Group',
     items: b.d.groups.slice().sort((x, y) => x.name.localeCompare(y.name)).map(g => ({ label: g.name, alias: g.alias, sub: g.parentId ? b.group(g.parentId).name : 'Primary' })) });
@@ -232,8 +244,21 @@ function ledgerForm(id, opts) {
       { key: 'pincode', label: 'Pincode', type: 'text', col: 'right', cls: 'short', visible: v => !revenue(v) },
       { key: 'pan', label: 'PAN/IT No.', type: 'text', col: 'right', sect: 'Tax Registration Details', cls: 'short', visible: isParty },
       { key: 'regType', label: 'Registration type', type: 'select', col: 'right', visible: isParty,
-        list: () => ({ title: 'Registration Types', items: ['Regular', 'Composition', 'Consumer', 'Unregistered', 'Unknown'].map(x => ({ label: x })) }) },
+        list: () => ({ title: 'Registration Types', items: LK.GST_REG_TYPES.map(x => ({ label: x })) }) },
       { key: 'gstin', label: 'GSTIN/UIN', type: 'text', col: 'right', cls: 'short', visible: isParty },
+      { key: 'partyRcm', label: 'Reverse charge applies (e.g. GTA)', type: 'yesno', col: 'right', visible: v => gstOn() && under(v, 'Sundry Creditors') },
+      { key: 'gstHead', label: 'Type of tax (GST)', type: 'select', col: 'right', sect: 'Statutory Details', visible: v => gstOn() && isDuty(v),
+        list: () => ({ title: 'GST Tax Type', items: ['Not Applicable', 'IGST', 'CGST', 'SGST/UTGST', 'Cess'].map(x => ({ label: x })) }) },
+      { key: 'gstTaxability', label: 'GST taxability', type: 'select', col: 'right', sect: 'Statutory Details', visible: v => gstOn() && revenue(v),
+        list: () => ({ title: 'Taxability', items: ['Not Applicable'].concat(LK.GST_TAXABILITY).map(x => ({ label: x })) }) },
+      { key: 'gstRate', label: 'GST rate (%)', type: 'number', col: 'right', cls: 'short', showZero: true, visible: taxable },
+      { key: 'gstCess', label: 'Cess (%)', type: 'number', col: 'right', cls: 'short', visible: taxable },
+      { key: 'gstHsn', label: 'HSN/SAC', type: 'text', col: 'right', cls: 'short', visible: hasTaxability },
+      { key: 'gstType', label: 'Type of supply', type: 'select', col: 'right', visible: hasTaxability, list: () => ({ title: 'Type of Supply', items: [{ label: 'Goods' }, { label: 'Services' }] }) },
+      { key: 'gstInelig', label: 'Input credit not eligible (sec 17(5))', type: 'yesno', col: 'right', visible: v => taxable(v) && natOf(v) === 'E' },
+      { key: 'gstApportion', label: 'Include in assessable value of items', type: 'yesno', col: 'right', help: 'For freight, packing etc. entered in item invoices',
+        visible: v => gstOn() && revenue(v) && !isSalesPurch(v) && !hasTaxability(v) },
+      { key: 'gstRcm', label: 'Reverse charge applies', type: 'yesno', col: 'right', visible: v => gstOn() && natOf(v) === 'E' },
       { key: 'priceLevel', label: 'Price level', type: 'select', col: 'right', sect: 'Inventory', visible: v => isParty(v) && b.d.features.priceLevels && b.d.priceLevels.length > 0,
         list: () => ({ title: 'Price Levels', items: [{ label: 'Not Applicable' }].concat(b.d.priceLevels.map(x => ({ label: x }))) }) },
       { key: 'openingAmt', label: 'Opening Balance (on ' + LK.fmtDateLong(b.company.booksFrom) + ')', type: 'amount', col: 'bottom', cls: 'short', visible: v => !revenue(v) },
@@ -242,12 +267,21 @@ function ledgerForm(id, opts) {
     onAccept: v => {
       const g = v.group === 'Primary' ? null : b.groupByName(v.group);
       if (!g && !(l && l.isPnL)) throw new Error('Select a group for the ledger');
-      if (v.gstin && !/^[0-9]{2}[A-Z0-9]{13}$/i.test(v.gstin)) throw new Error('GSTIN must be 15 characters (e.g. 24ABCDE1234F1Z5)');
+      if (v.gstin) { const c = LK.checkGstin(v.gstin); if (!c.ok) throw new Error(c.error); }
       const opening = (v.openingSide === 'Cr' ? -1 : 1) * (v.openingAmt || 0);
       const f = { name: v.name, alias: v.alias, mailingName: v.mailingName, address: v.address, state: v.state, country: v.country, pincode: v.pincode,
         pan: v.pan, regType: v.regType, gstin: (v.gstin || '').toUpperCase(), bankName: v.bankName, accountNo: v.accountNo, ifsc: v.ifsc, opening,
         priceLevel: v.priceLevel && v.priceLevel !== 'Not Applicable' ? v.priceLevel : '' };
       if (g) f.groupId = g.id;
+      if (b.gstOn()) {
+        if (isDuty(v)) f.gst = v.gstHead && v.gstHead !== 'Not Applicable' ? { head: v.gstHead === 'SGST/UTGST' ? 'SGST' : v.gstHead } : null;
+        else if (revenue(v)) f.gst = v.gstTaxability && v.gstTaxability !== 'Not Applicable'
+          ? { taxability: v.gstTaxability, rate: Math.round((v.gstRate || 0) * 100), cessRate: Math.round((v.gstCess || 0) * 100), hsn: v.gstHsn, type: v.gstType, itcIneligible: v.gstInelig, rcm: v.gstRcm }
+          : (v.gstApportion || v.gstRcm ? { apportion: v.gstApportion, rcm: v.gstRcm } : null);
+        else if (isParty(v)) f.gst = v.partyRcm && under(v, 'Sundry Creditors') ? { rcm: true } : null;
+        else f.gst = null;
+        if (f.gst && f.gst.taxability === 'Taxable') { const rc = LK.gstRateCheck(f.gst.rate, App.date()); if (rc.warn) Toast.show(rc.warn); }
+      }
       const res = l ? b.alterLedger(l.id, f) : b.createLedger(f);
       App.persist();
       Toast.show((l ? 'Ledger altered: ' : 'Ledger created: ') + res.name);
@@ -320,7 +354,7 @@ function voucherTypeForm(id) {
 function featuresForm() {
   const b = App.books; const f = b.d.features;
   const yn = x => x ? 'Yes' : 'No';
-  const keys = ['warnNegativeCash', 'showCurBal', 'doubleEntryDefault', 'maintainInventory', 'integrateInventory', 'multiGodowns', 'batches', 'bom', 'discountColumn', 'priceLevels', 'trackingNumbers', 'warnNegativeStock'];
+  const keys = ['warnNegativeCash', 'showCurBal', 'doubleEntryDefault', 'printAfterSave', 'maintainInventory', 'integrateInventory', 'multiGodowns', 'batches', 'bom', 'discountColumn', 'priceLevels', 'trackingNumbers', 'warnNegativeStock', 'orderProcessing', 'gst', 'shipTo'];
   const values = {}; keys.forEach(k => { values[k] = yn(f[k]); });
   const inv = v => v.maintainInventory === 'Yes';
   return new FormScreen('Company Features', {
@@ -329,6 +363,9 @@ function featuresForm() {
       { key: 'warnNegativeCash', label: 'Warn when cash balance goes negative', type: 'yesno', sect: 'Accounting' },
       { key: 'showCurBal', label: 'Show current balances during voucher entry', type: 'yesno' },
       { key: 'doubleEntryDefault', label: 'Use double entry (Dr/Cr) for all voucher types', type: 'yesno' },
+      { key: 'printAfterSave', label: 'Print voucher after saving', type: 'yesno' },
+      { key: 'gst', label: 'Enable Goods and Services Tax (GST)', type: 'yesno', sect: 'Taxation' },
+      { key: 'shipTo', label: 'Show consignee (ship to) in invoices', type: 'yesno', visible: v => v.gst === 'Yes' },
       { key: 'maintainInventory', label: 'Maintain inventory', type: 'yesno', col: 'right', sect: 'Inventory' },
       { key: 'integrateInventory', label: 'Integrate accounts with inventory', type: 'yesno', col: 'right', visible: inv },
       { key: 'multiGodowns', label: 'Maintain multiple godowns', type: 'yesno', col: 'right', visible: inv },
@@ -338,16 +375,20 @@ function featuresForm() {
       { key: 'priceLevels', label: 'Use price levels', type: 'yesno', col: 'right', visible: inv },
       { key: 'trackingNumbers', label: 'Use tracking numbers (Delivery/Receipt Notes)', type: 'yesno', col: 'right', visible: inv },
       { key: 'warnNegativeStock', label: 'Warn when stock goes negative', type: 'yesno', col: 'right', visible: inv },
+      { key: 'orderProcessing', label: 'Enable order processing (Sales/Purchase Orders)', type: 'yesno', col: 'right', visible: inv },
       { key: 'billwise', label: 'Maintain bill-wise details', type: 'text', readonly: true, default: 'Coming in a v0.5.x update', sect: 'Coming in later releases' },
       { key: 'costcentres', label: 'Enable cost centres', type: 'text', readonly: true, default: 'Coming in a v0.5.x update' },
-      { key: 'gst', label: 'Enable Goods and Services Tax (GST)', type: 'text', readonly: true, default: OFF.gst },
       { key: 'payroll', label: 'Maintain payroll', type: 'text', readonly: true, default: OFF.payroll }
     ],
+    buttons: [{ key: 'Alt+T', label: 'GST Details', run: () => Actions.gstDetails() }],
     onAccept: v => {
+      const gstWasOn = !!f.gst;
       for (const k of keys) f[k] = !!v[k];
       if (!f.maintainInventory) f.integrateInventory = f.integrateInventory; // kept for when inventory is switched back on
       b.log('Altered', 'Company', '', 'Features'); b._invCache = new Map(); App.persist(); Toast.show('Features saved');
-    }
+      return { openGst: f.gst && (!gstWasOn || !b.company.gst) };
+    },
+    after: r => { App.pop(); if (r && r.openGst) Actions.gstDetails(); }
   });
 }
 
@@ -376,7 +417,8 @@ Menus['Alt+O'] = () => [
 Menus['Alt+E'] = () => [
   { label: 'Current screen to CSV / Excel', mn: 'C', hint: 'Ctrl+E', run: () => Actions.exportCurrent('csv') },
   { label: 'Current screen to PDF', mn: 'P', run: () => Actions.exportCurrent('pdf') },
-  { label: 'Masters to CSV (ledgers)', mn: 'M', run: () => Actions.exportLedgers(), off: !App.co }
+  { label: 'Masters to CSV (ledgers)', mn: 'M', run: () => Actions.exportLedgers(), off: !App.co },
+  { label: 'GST return JSON (GSTR-1 / GSTR-3B on screen)', mn: 'J', run: () => { const t = App.top(); Actions.exportGstJson(t.gstJson, t.period); }, off: !(App.top() && App.top().gstJson) }
 ];
 Menus['Alt+M'] = () => [{ label: 'E-mail', mn: 'E', off: true, hint: 'v0.9' }, { label: 'WhatsApp', mn: 'W', off: true, hint: 'v0.9' }];
 Menus['Alt+P'] = () => [{ label: 'Current screen', mn: 'C', hint: 'Ctrl+P', run: () => Actions.printCurrent() }, { label: 'Save current screen as PDF', mn: 'P', run: () => Actions.exportCurrent('pdf') }];
@@ -413,11 +455,22 @@ const GoTo = {
       Object.assign(I_('Create Godown', () => Actions.createGodown()), { action: true }), Object.assign(I_('Price List', () => Actions.priceList()), { action: true }));
     for (const base of ['Stock Journal', 'Physical Stock', 'Delivery Note', 'Receipt Note', 'Rejection In', 'Rejection Out', 'Material In', 'Material Out'])
       list.push(I_(base + ' Register', () => Reports.register(base), 'register inventory'));
+    const ord = co && !ordersOff();
+    list.push({ label: 'Sales Orders Outstanding', sectName: 'Inventory', keywords: 'pending orders', off: !ord, run: () => Reports.ordersOutstanding('sale') },
+      { label: 'Purchase Orders Outstanding', sectName: 'Inventory', keywords: 'pending orders', off: !ord, run: () => Reports.ordersOutstanding('purchase') },
+      { label: 'Sales Order Book', sectName: 'Inventory', keywords: 'register orders', off: !ord, run: () => Reports.register('Sales Order') },
+      { label: 'Purchase Order Book', sectName: 'Inventory', keywords: 'register orders', off: !ord, run: () => Reports.register('Purchase Order') });
+    const gst = co && !gstOff();
+    const G_ = (label, fn, kw) => ({ label, sectName: 'GST', keywords: kw, off: !gst, run: fn });
+    list.push(G_('GSTR-1', () => Reports.gstr1(), 'gst return outward sales'), G_('GSTR-3B', () => Reports.gstr3b(), 'gst return summary itc'),
+      G_('HSN/SAC Summary', () => Reports.gstHsn(), 'gst hsn'), G_('GST Uncertain Transactions', () => Reports.gstUncertain(gstPeriodDefault(), 'GSTR-1'), 'gst mismatch incomplete'),
+      Object.assign(G_('GST Details', () => Actions.gstDetails(), 'gstin registration'), { action: true }),
+      Object.assign(G_('Create GST Classification', () => Actions.createGstClass(), 'hsn rate'), { action: true }));
     const M = (label, run, kw) => ({ label, sectName: 'Masters', keywords: kw, off: !co, run, action: true });
     list.push(M('Create Ledger', () => Actions.createLedger(), 'new account'), M('Alter Ledger', () => Actions.chooseLedger('Alter Ledger').then(l => l && Actions.alterLedger(l.id))),
       M('Create Group', () => Actions.createGroup()), M('Alter Group', () => Actions.chooseGroup('Alter Group').then(g => g && Actions.alterGroup(g.id))),
       M('Create Voucher Type', () => Actions.createVoucherType()), M('Voucher Types', () => App.push(Reports.chartVoucherTypes())));
-    for (const bdef of LK.VOUCHER_BASES) list.push({ label: bdef.name + ' Voucher', sectName: 'Vouchers', hint: bdef.key || '', keywords: 'create entry transaction', off: !co || (bdef.invOnly && invOff()), action: true, run: () => Actions.newVoucher(bdef.name) });
+    for (const bdef of LK.VOUCHER_BASES) list.push({ label: bdef.name + ' Voucher', sectName: 'Vouchers', hint: bdef.key || '', keywords: 'create entry transaction', off: !co || (bdef.invOnly && invOff()) || (!!bdef.order && ordersOff()), action: true, run: () => Actions.newVoucher(bdef.name) });
     list.push({ label: 'Company Features', sectName: 'Company', hint: 'F11', off: !co, action: true, run: () => Actions.features() },
       { label: 'Alter Company', sectName: 'Company', off: !co, action: true, run: () => Actions.alterCompany() },
       { label: 'Create Company', sectName: 'Company', action: true, run: () => Actions.createCompany() },
@@ -503,6 +556,7 @@ const Actions = {
   newVoucher(base) {
     if (!this.needCompany()) return;
     if (base && LK.BASE_BY_NAME[base].invOnly && invOff()) { Toast.show(INV_OFF_MSG, true); return; }
+    if (base && LK.BASE_BY_NAME[base].order && ordersOff()) { Toast.show(ORD_OFF_MSG, true); return; }
     const b = App.books;
     const t = base ? b.vtypesOfBase(base)[0] : null;
     App.push(new VoucherScreen({ typeId: t ? t.id : undefined }));
@@ -579,6 +633,7 @@ const Actions = {
     try { s = LK.importTallyXml(App.books, f.content); } catch (e) { Toast.show('Import failed: ' + e.message, true); return; }
     await App.persist();
     const lines = ['File: ' + f.name, 'Groups created: ' + s.groups, 'Ledgers created: ' + s.ledgers, 'Opening balances updated: ' + s.ledgersUpdated, 'Voucher types created: ' + s.voucherTypes];
+    if (s.gst) lines.push('GST details (tax ledgers, rates, HSN, registration types) were imported. Check F11 > GST Details.');
     if (s.stockItems || s.units || s.stockGroups || s.godowns) lines.push('Units: ' + s.units + ' · Stock groups: ' + s.stockGroups + ' · Godowns: ' + s.godowns + ' · Stock items: ' + s.stockItems);
     lines.push('Vouchers imported: ' + s.vouchers);
     if (s.skipped.length) lines.push('', 'Skipped (' + s.skipped.length + '):', ...s.skipped.slice(0, 15), s.skipped.length > 15 ? '… and ' + (s.skipped.length - 15) + ' more' : '');

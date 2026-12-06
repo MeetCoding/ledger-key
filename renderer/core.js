@@ -178,14 +178,17 @@
     { name: 'Rejection Out', abbr: 'Rej Out', key: 'Ctrl+F5', invOnly: true, inv: 'out', headerLabel: 'Party A/c name', ref: 'Original Ref.', priceSide: 'purchase' },
     { name: 'Rejection In', abbr: 'Rej In', key: 'Ctrl+F6', invOnly: true, inv: 'in', headerLabel: 'Party A/c name', ref: 'Original Ref.', priceSide: 'sale' },
     { name: 'Material In', abbr: 'Mat In', key: null, invOnly: true, inv: 'in', headerLabel: 'Party A/c name', ref: 'Reference no.', priceSide: 'purchase' },
-    { name: 'Material Out', abbr: 'Mat Out', key: null, invOnly: true, inv: 'out', headerLabel: 'Party A/c name', ref: 'Reference no.', priceSide: 'sale' }
+    { name: 'Material Out', abbr: 'Mat Out', key: null, invOnly: true, inv: 'out', headerLabel: 'Party A/c name', ref: 'Reference no.', priceSide: 'sale' },
+    // order vouchers: no stock or accounting effect; tracked against deliveries, receipts and invoices
+    { name: 'Sales Order', abbr: 'Sl Ord', key: 'Ctrl+F8', invOnly: true, inv: 'order', order: 'sale', headerLabel: 'Party A/c name', ref: 'Order No.', priceSide: 'sale' },
+    { name: 'Purchase Order', abbr: 'Pur Ord', key: 'Ctrl+F9', invOnly: true, inv: 'order', order: 'purchase', headerLabel: 'Party A/c name', ref: 'Order No.', priceSide: 'purchase' }
   ];
   const BASE_BY_NAME = Object.fromEntries(VOUCHER_BASES.map(b => [b.name, b]));
 
   function newCompanyData(info) {
     const fyStart = info.fyStart || iso(new Date().getFullYear(), 4, 1);
     const data = {
-      format: 'ledgerkey-company', version: 2, seq: 0,
+      format: 'ledgerkey-company', version: 3, seq: 0,
       company: {
         name: info.name, mailingName: info.mailingName || info.name, address: info.address || '', state: info.state || '',
         country: info.country || 'India', pincode: info.pincode || '', phone: info.phone || '', mobile: info.mobile || '',
@@ -194,7 +197,7 @@
       },
       features: Object.assign({ warnNegativeCash: true, showCurBal: true }, INV_FEATURES, { maintainInventory: true }),
       groups: [], ledgers: [], voucherTypes: [], vouchers: [], editLog: [],
-      units: [], stockGroups: [], stockCategories: [], godowns: [], items: [], priceLevels: [], priceLists: []
+      units: [], stockGroups: [], stockCategories: [], godowns: [], items: [], priceLevels: [], priceLists: [], gstClasses: []
     };
     const nid = () => 'g' + (++data.seq);
     const byName = {};
@@ -215,7 +218,7 @@
     return data;
   }
   const INV_FEATURES = { maintainInventory: false, integrateInventory: true, multiGodowns: false, batches: false, bom: false, discountColumn: false,
-    priceLevels: false, trackingNumbers: false, warnNegativeStock: true };
+    priceLevels: false, trackingNumbers: false, warnNegativeStock: true, orderProcessing: false, gst: false, printAfterSave: false };
 
   /** Upgrade company files written by older versions. */
   function migrate(data) {
@@ -227,6 +230,14 @@
       }
       if (!data.godowns.some(g => g.predefined)) data.godowns.push({ id: 'w' + (++data.seq), name: 'Main Location', alias: '', parentId: null, predefined: true });
       data.version = 2;
+    }
+    if (data.version < 3) {
+      data.features = Object.assign({}, INV_FEATURES, data.features || {});
+      data.gstClasses = data.gstClasses || [];
+      for (const b of VOUCHER_BASES) {
+        if (!data.voucherTypes.some(t => t.base === b.name && t.predefined)) data.voucherTypes.push({ id: 't' + (++data.seq), name: b.name, base: b.name, abbr: b.abbr, predefined: true, active: true });
+      }
+      data.version = 3;
     }
     return data;
   }
@@ -360,6 +371,7 @@
       const l = Object.assign({ id: this.nextId('l'), name: f.name.trim(), alias: (f.alias || '').trim(), groupId: f.groupId, opening: 0, predefined: false }, this.cleanLedgerFields(f));
       const nat = this.natureOfGroup(f.groupId);
       l.opening = (nat === 'I' || nat === 'E') ? 0 : Math.round(f.opening || 0);
+      if (f.gst) { const g = this.cleanLedgerGst ? this.cleanLedgerGst(f.gst) : Object.assign({}, f.gst); if (g) l.gst = g; }
       this.d.ledgers.push(l); this.reindex(); this.log('Created', 'Ledger', l.id, l.name);
       return l;
     }
@@ -371,6 +383,7 @@
       if (f.name !== undefined) l.name = f.name.trim();
       if (f.alias !== undefined) l.alias = (f.alias || '').trim();
       Object.assign(l, this.cleanLedgerFields(f));
+      if (f.gst !== undefined) l.gst = f.gst ? (this.cleanLedgerGst ? this.cleanLedgerGst(f.gst) : Object.assign({}, f.gst)) : null;
       if (f.opening !== undefined) l.opening = Math.round(f.opening || 0);
       if (!l.isPnL && this.isRevenueLedger(l)) l.opening = 0;
       this.reindex(); this.log('Altered', 'Ledger', l.id, l.name);
@@ -455,7 +468,10 @@
     extraFields(v) {
       const items = (v.items || []).map(x => ({ itemId: x.itemId, godownId: x.godownId, batch: x.batch || '', qty: x.qty, rate: x.rate || 0, discBp: x.discBp || 0,
         amount: x.amount || 0, dir: x.dir, mfg: x.mfg || '', expiry: x.expiry || '' }));
-      return { items, partyId: v.partyId || null, allocLedgerId: v.allocLedgerId || null, trackRef: v.trackRef || '', priceLevel: v.priceLevel || '' };
+      const out = { items, partyId: v.partyId || null, allocLedgerId: v.allocLedgerId || null, trackRef: v.trackRef || '', priceLevel: v.priceLevel || '',
+        orderIds: (v.orderIds || []).slice(), dueDate: v.dueDate || '', pos: v.pos || '', shipToId: v.shipToId || null, rcm: !!v.rcm };
+      out.gst = this.gstSnapshot ? this.gstSnapshot(Object.assign({}, v, out)) : null;
+      return out;
     }
     /** Automatic numbering: vouchers of a type are numbered 1..n in date order (cancelled vouchers keep their place). */
     renumber(typeId) {

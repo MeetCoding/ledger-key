@@ -36,17 +36,25 @@
         inp.click();
       });
     },
+    async openImage() {
+      if (window.__nextImage) { const f = window.__nextImage; window.__nextImage = null; return f; } // e2e hook
+      return new Promise(res => {
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+        inp.onchange = () => { const f = inp.files[0]; if (!f) return res(null); const r = new FileReader(); r.onload = () => res({ name: f.name, dataUrl: r.result }); r.readAsDataURL(f); };
+        inp.click();
+      });
+    },
     async printPdf() { window.print(); return 'print'; },
     async print() { window.print(); return true; },
     async quit() { window.__quit = true; return true; },
     async zoom(d) { const z = Math.min(2, Math.max(0.6, (parseFloat(document.body.style.zoom) || 1) + d)); document.body.style.zoom = d === 0 ? 1 : z; return z; },
     async openPath() { return ''; },
-    async info() { return { version: '0.5.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage' }; }
+    async info() { return { version: '0.6.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage' }; }
   };
 
   function desktopStore() {
     const s = { kind: 'desktop' };
-    ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info']
+    ['list', 'load', 'save', 'remove', 'dataDir', 'getSettings', 'setSettings', 'saveFile', 'openFile', 'openImage', 'saveToFolder', 'printPdf', 'print', 'quit', 'zoom', 'openPath', 'info']
       .forEach(k => { s[k] = (...a) => host[k](...a); });
     return s;
   }

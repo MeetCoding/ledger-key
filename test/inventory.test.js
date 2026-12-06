@@ -30,9 +30,9 @@ function setup(costing, extra) {
 }
 const FY = ['2026-04-01', '2027-03-31'];
 
-test('seeding: 16 voucher types incl. inventory, Main Location godown, inventory on for new companies', () => {
+test('seeding: 18 voucher types incl. inventory, Main Location godown, inventory on for new companies', () => {
   const { b } = setup();
-  assert.equal(b.d.voucherTypes.length, 16);
+  assert.equal(b.d.voucherTypes.length, 18);
   assert.ok(b.vtypeByName('Stock Journal') && b.vtypeByName('Delivery Note') && b.vtypeByName('Physical Stock'));
   assert.equal(b.mainGodown().name, 'Main Location');
   assert.equal(b.d.features.maintainInventory, true);
@@ -44,8 +44,8 @@ test('v0.4 company files are migrated', () => {
   for (const k of ['units', 'stockGroups', 'stockCategories', 'godowns', 'items', 'priceLevels', 'priceLists']) delete old[k];
   old.features = { warnNegativeCash: true, showCurBal: true };
   const b = new LK.Books(old);
-  assert.equal(b.d.version, 2);
-  assert.equal(b.d.voucherTypes.length, 16);
+  assert.equal(b.d.version, 3);
+  assert.equal(b.d.voucherTypes.length, 18);
   assert.equal(b.d.features.maintainInventory, false); // existing companies opt in from F11
   assert.ok(b.mainGodown());
 });

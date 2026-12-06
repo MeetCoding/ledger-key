@@ -218,6 +218,7 @@
     for (const k of ['batchWise', 'trackMfg', 'useExpiry']) if (f[k] !== undefined) item[k] = !!f[k];
     for (const k of ['reorderLevel', 'stdCost', 'stdPrice', 'minOrder']) if (f[k] !== undefined) item[k] = Math.max(0, Math.round(f[k] || 0));
     if (f.opening !== undefined) item.opening = cleanOpening(books, f.opening, item);
+    if (f.gst !== undefined) item.gst = f.gst ? (books.cleanItemGst ? books.cleanItemGst(f.gst) : JSON.parse(JSON.stringify(f.gst))) : null;
   }
   B.createItem = function (f) {
     invFree(this, 'stock', f.name); if (f.alias) invFree(this, 'stock', f.alias);
@@ -294,7 +295,17 @@
       if (!Number.isInteger(x.qty) || x.qty < 0 || (x.qty === 0 && x.dir !== 'phys')) throw new LedgerError('Enter a quantity for ' + it.name);
       if (x.amount < 0 || x.rate < 0) throw new LedgerError('Rate and amount cannot be negative (' + it.name + ')');
       if (it.batchWise && f.batches && !x.batch) throw new LedgerError('Enter the batch for ' + it.name);
-      if (!['in', 'out', 'phys'].includes(x.dir)) throw new LedgerError('Invalid stock direction');
+      if (!['in', 'out', 'phys', 'order'].includes(x.dir)) throw new LedgerError('Invalid stock direction');
+      if ((x.dir === 'order') !== !!(base && base.order)) throw new LedgerError('Order lines are only allowed in order vouchers');
+    }
+    if (v.orderIds && v.orderIds.length) {
+      const side = ['Sales', 'Delivery Note'].includes(base && base.name) ? 'sale' : ['Purchase', 'Receipt Note'].includes(base && base.name) ? 'purchase' : null;
+      if (!side) throw new LedgerError('Orders can only be linked to sales, delivery notes, purchases and receipt notes');
+      for (const id of v.orderIds) {
+        const o = this.voucher(id);
+        if (!o || this.orderSide(o) !== side) throw new LedgerError('Linked order not found');
+        if (o.partyId && v.partyId && o.partyId !== v.partyId) throw new LedgerError('Order ' + (o.ref || o.number) + ' belongs to another party');
+      }
     }
     if (base && base.special === 'sj') {
       if (!items.some(x => x.dir === 'out') && !items.some(x => x.dir === 'in')) throw new LedgerError('Enter source or destination items');
@@ -302,7 +313,8 @@
   };
   B.inventoryLine = function (v) {
     const first = v.items[0]; const party = v.partyId && this.ledger(v.partyId);
-    const inQ = v.items.filter(x => x.dir === 'in' || x.dir === 'phys'), outQ = v.items.filter(x => x.dir === 'out');
+    const side = this.orderSide ? this.orderSide(v) : null;
+    const inQ = v.items.filter(x => x.dir === 'in' || x.dir === 'phys' || (side === 'purchase' && x.dir === 'order')), outQ = v.items.filter(x => x.dir === 'out' || (side === 'sale' && x.dir === 'order'));
     const sumTxt = list => {
       if (!list.length) return '';
       const units = new Set(list.map(x => (this.item(x.itemId) || {}).unitId));
@@ -326,6 +338,7 @@
     for (const v of this.d.vouchers) {
       if (v.date > asOf || !v.items || !v.items.length || !this.voucherMovesStock(v)) continue;
       const t = this.vtype(v.typeId); const base = t ? t.base : '';
+      if (LK.BASE_BY_NAME[base] && LK.BASE_BY_NAME[base].order) continue; // orders do not move stock
       const purchase = base === 'Purchase' || base === 'Receipt Note' || base === 'Material In' || base === 'Stock Journal';
       // a stock journal that moves the same quantity of an item out of one godown/batch and into another is a transfer: it moves stock, not cost
       const transfer = new Set();
@@ -480,7 +493,7 @@
     const rows = []; let run = openingQty;
     for (const v of this.sortedVouchers()) {
       if (v.date < from || v.date > to || !v.items) continue;
-      const lines = v.items.filter(x => x.itemId === itemId && (!godownId || x.godownId === godownId));
+      const lines = v.items.filter(x => x.itemId === itemId && x.dir !== 'order' && (!godownId || x.godownId === godownId));
       if (!lines.length) continue;
       const t = this.vtype(v.typeId);
       const party = v.partyId ? this.ledger(v.partyId) : (v.entries[0] ? this.ledger(v.entries[0].ledgerId) : null);
@@ -692,6 +705,94 @@
     const acc = X.xmlFindAll(n, 'ACCOUNTINGALLOCATIONS.LIST')[0];
     if (acc) alloc = books.ledgerByName(X.xmlText(acc, 'LEDGERNAME'));
     return { items, partyId: party ? party.id : null, allocLedgerId: alloc ? alloc.id : null };
+  };
+
+  // ---------------------------------------------------------------- order processing
+  const FULFIL = { sale: ['Sales', 'Delivery Note'], purchase: ['Purchase', 'Receipt Note'] };
+  const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+  /** 'sale' or 'purchase' for Sales/Purchase Order vouchers, otherwise null. */
+  B.orderSide = function (v) { const t = v && this.vtype(v.typeId); const b = t && LK.BASE_BY_NAME[t.base]; return b && b.order ? b.order : null; };
+  B.orderNo = function (o) { return o.ref || String(o.number); };
+  /** Ordered and fulfilled quantities per order and item. Fulfilment comes from linked vouchers that move stock
+      (a tracked invoice counts through its delivery or receipt note). A voucher linked to several orders fills the oldest first. */
+  B.orderTracking = function (asOf) {
+    const map = new Map();
+    for (const o of this.sortedVouchers()) {
+      const side = this.orderSide(o);
+      if (!side || o.cancelled || o.optional || (asOf && o.date > asOf)) continue;
+      const lines = new Map();
+      for (const x of o.items || []) {
+        const l = lines.get(x.itemId) || { itemId: x.itemId, ordered: 0, fulfilled: 0, amount: 0, rate: x.rate, discBp: x.discBp || 0, godownId: x.godownId, due: o.dueDate || '' };
+        l.ordered += x.qty; l.amount += x.amount; lines.set(x.itemId, l);
+      }
+      map.set(o.id, { order: o, side, lines, links: [] });
+    }
+    for (const v of this.sortedVouchers()) {
+      if (!v.orderIds || !v.orderIds.length || !v.items || !this.voucherMovesStock(v) || (asOf && v.date > asOf)) continue;
+      const t = this.vtype(v.typeId);
+      const side = FULFIL.sale.includes(t.base) ? 'sale' : FULFIL.purchase.includes(t.base) ? 'purchase' : null;
+      if (!side) continue;
+      const dir = side === 'sale' ? 'out' : 'in';
+      const targets = v.orderIds.map(id => map.get(id)).filter(o => o && o.side === side);
+      const qty = new Map();
+      for (const x of v.items) if (x.dir === dir) qty.set(x.itemId, (qty.get(x.itemId) || 0) + x.qty);
+      for (const [itemId, q0] of qty) {
+        let q = q0;
+        const withItem = targets.filter(o => o.lines.has(itemId));
+        withItem.forEach((o, i) => {
+          const l = o.lines.get(itemId);
+          const take = i === withItem.length - 1 ? q : Math.min(q, Math.max(0, l.ordered - l.fulfilled));
+          if (take > 0) { l.fulfilled += take; o.links.push({ voucherId: v.id, date: v.date, itemId, qty: take }); q -= take; }
+        });
+      }
+    }
+    return map;
+  };
+  /** Pending order lines (Sales/Purchase Orders Outstanding). */
+  B.ordersOutstanding = function (side, asOf, opts) {
+    opts = opts || {};
+    const rows = [];
+    for (const o of this.orderTracking(asOf).values()) {
+      if (o.side !== side || (o.order.orderClosed && !opts.includeClosed)) continue;
+      if (opts.partyId && o.order.partyId !== opts.partyId) continue;
+      for (const l of o.lines.values()) {
+        const pending = l.ordered - l.fulfilled;
+        if (pending <= 0 || (opts.itemId && l.itemId !== opts.itemId)) continue;
+        const due = l.due || o.order.date;
+        rows.push({ orderId: o.order.id, orderNo: this.orderNo(o.order), date: o.order.date, partyId: o.order.partyId, itemId: l.itemId, godownId: l.godownId,
+          ordered: l.ordered, fulfilled: l.fulfilled, pending, rate: l.rate, discBp: l.discBp, value: lineAmount(pending, l.rate, l.discBp),
+          due, overdue: asOf && asOf > due ? daysBetween(due, asOf) : 0 });
+      }
+    }
+    return rows.sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.date < b.date ? -1 : 1);
+  };
+  /** Orders of a party that still have pending quantities (for the Order No(s) list during entry). */
+  B.pendingOrders = function (side, partyId, asOf, exceptVoucherId) {
+    const track = this.orderTracking(asOf);
+    if (exceptVoucherId) { // re-opening a voucher: its own fulfilment is still pending for it
+      const v = this.voucher(exceptVoucherId);
+      if (v) for (const o of track.values()) for (const k of o.links.filter(x => x.voucherId === v.id)) { const l = o.lines.get(k.itemId); if (l) l.fulfilled -= k.qty; }
+    }
+    const out = [];
+    for (const o of track.values()) {
+      if (o.side !== side || o.order.orderClosed || (partyId && o.order.partyId !== partyId)) continue;
+      const lines = [...o.lines.values()].filter(l => l.ordered > l.fulfilled).map(l => Object.assign({}, l, { pending: l.ordered - l.fulfilled }));
+      if (lines.length) out.push({ order: o.order, orderNo: this.orderNo(o.order), lines });
+    }
+    return out;
+  };
+  B.orderStatus = function (o, asOf) {
+    if (o.cancelled) return 'Cancelled';
+    if (o.orderClosed) return 'Closed';
+    const tr = this.orderTracking(asOf).get(o.id); if (!tr) return '';
+    const ls = [...tr.lines.values()];
+    if (ls.every(l => l.fulfilled >= l.ordered)) return 'Fulfilled';
+    return ls.some(l => l.fulfilled > 0) ? 'Partly fulfilled' : 'Pending';
+  };
+  B.closeOrder = function (id, closed) {
+    const o = this.voucher(id); if (!o || !this.orderSide(o)) throw new LedgerError('Order not found');
+    o.orderClosed = closed !== false; o.updatedAt = new Date().toISOString();
+    this.log(o.orderClosed ? 'Closed' : 'Reopened', 'Order', o.id, this.voucherLabel(o));
   };
 
   Object.assign(LK, { COSTING, QTY_UNIT: Q, lineAmount, OPEN_DATE });
