@@ -2,6 +2,7 @@
 
 > LedgerKey is a placeholder name for a keyboard-first accounting, inventory and GST app with TallyPrime 7.1 parity.
 > This plan breaks the PRD into versioned releases. Each version lists its goal, features, shortcuts delivered, and exit criteria.
+> Status: v0.1–v1.0 are built (current build 1.0.1; task-level status in `docs/TASKS.md`). Features that v0.1–v1.0 only partly deliver, and features not yet started, are mapped to versions v1.5–v1.9 in section 5a.
 > Timeline is in months from kickoff and assumes a team of about six engineers. Re-plan after v0.4.
 
 ---
@@ -38,6 +39,11 @@
 | v1.2 | Cloud backup and sync | 14–15 | stable | — |
 | v1.3 | Connected banking and payments | 15 | stable | — |
 | v1.4 | AI document entry and Schedule III | 16 | stable | — |
+| v1.5 | Accounting depth: bill-wise, cost centres, currencies, budgets | 17–18 | stable | — |
+| v1.6 | Report depth: statements, outstandings, toolkit, Excel | 19–20 | stable | — |
+| v1.7 | Inventory and GST depth: godowns, job work, returns, GSTR-9 | 21–22 | stable | — |
+| v1.8 | Statutory and banking depth: FVU, statements, cheques, sharing | 23 | stable | — |
+| v1.9 | Launch hardening: installers, parity sign-off, support | 24 | stable | Launch checklist (re-run) |
 | v2.0 | Platform: browser GA, plugin API, international | 17+ | stable | — |
 
 ---
@@ -278,12 +284,139 @@
 - Schedule III (Div I) financial statements for corporate and non-corporate entities, with MSME and inventory classification and previous-year comparison.
 - Marketplace import templates (e.g. Amazon B2B/B2C sales, returns, settlements).
 
+### v1.5 — Accounting depth (Months 17–18)
+**Goal:** close the accounting gaps a CA or business owner hits in the first month of real use.
+
+**Features**
+- Bill-wise allocation completed: New Ref, Agst Ref, Advance, On Account, due dates; bill-wise opening balances (T-203, T-305).
+- Cost categories and cost centres: allocation in vouchers and cost-centre reports (T-206, T-306).
+- Currency master with dated exchange rates; multi-currency vouchers and forex gain/loss on settlement (T-205, T-308).
+- Budgets and scenarios (T-207).
+- Reversing journal and memorandum vouchers excluded from books (T-309).
+- Warning rules: credit limit/days, duplicate reference, back-dated entry, alongside the existing negative-cash warning (T-310).
+- Voucher type numbering: multi-user auto numbering mode, gap-free across users (T-304, T-204).
+- Bank allocation sub-form: transaction type, instrument number and date, favouring (T-307).
+- Sub-form host that opens in place and closes on last-field Enter; bill-wise, cost-centre, bank and party-details sub-forms (T-324 to T-326).
+- Multi-create and multi-alter grid for every master (T-215, T-521, T-214).
+- Voucher-type form and Currency, cost category, cost centre, budget and scenario forms (T-213, T-214).
+- Append-only change log table feeding Edit Log, sync and backup (T-105).
+
+**Exit criteria:** a CA recreates a client's books with bill-wise opening balances and a foreign-currency purchase, and the Trial Balance tallies.
+
+### v1.6 — Report depth (Months 19–20)
+**Goal:** every statement and register a Tally user opens daily is complete, including the toolkit options that are missing today.
+
+**Features**
+- Cash Flow and Funds Flow statements (T-426); Balance Sheet vertical view (T-424); Ratio Analysis check.
+- Outstandings with ageing for receivables, payables, ledger and group (T-429); Group Vouchers (T-422).
+- Interest calculations (T-430); cost-centre reports and Statistics (T-431).
+- Exception reports: overdue, post-dated, memorandum and reversing journals (T-432); Ctrl+J exception view.
+- Toolkit: basis of values (Ctrl+B) and change view (T-404); condition-based filter with F7 recalculation (T-405); add, alter, delete and auto-repeat columns by month, quarter, company or cost centre (Alt+N, T-406); saved views per user (T-407).
+- Breadcrumb trail for drill-down (T-409); +/- next and previous period in every report (T-410).
+- Native .xlsx export with Ctrl+E and Alt+E (T-440); Excel import templates with column mapping and error report (Alt+O, T-446).
+- Ctrl+B and Alt+N are listed in the v0.4 shortcut list but are not built in 1.0.1; they ship here.
+
+**Exit criteria:** the five most-used Tally reports open with the same figures in LedgerKey, and each toolkit key is covered by an e2e test.
+
+### v1.7 — Inventory and GST depth (Months 21–22)
+**Goal:** complete the stock and GST cases that trading and service businesses hit after the first quarter.
+
+**Features**
+- Inventory: godown and batch allocation sub-form with several allocations per line (T-523, T-508); actual versus billed quantity; multi-create for inventory masters (T-521).
+- Job work In/Out orders and job work reports (T-601, T-603).
+- GST: multiple GSTINs per company (T-611); CGST/SGST vs IGST cases are complete; ITC reversal rules 42 and 43 and the special tobacco cess (T-613); advances and invoice amendments (T-615).
+- Statutory adjustments with Alt+J (T-616).
+- GSTR-1 and GSTR-3B JSON checked in the government offline tool and matched to Tally for 5 real companies (T-619, T-690).
+- GSTR-9 tables 9 to 16 computed, with JSON checked in the offline tool (T-807).
+- GSTR-2A download and IMS push-to-portal, once a GSP partner is signed (T-808, T-801).
+- Invoice template: signature image, international amount words and QR placeholder (T-620); per-voucher-type print-after-save (T-621).
+
+**Exit criteria:** GSTR-1, GSTR-3B and GSTR-9 JSON for 5 real companies validate in the offline tool and match Tally to the paisa.
+
+### v1.8 — Statutory and banking depth (Month 23)
+**Goal:** finish the TDS, banking and sharing work that is partly built.
+
+**Features**
+- TDS: FVU-ready file for Forms 24Q, 26Q, 27Q and 27EQ, not only quarterly CSV (T-904). Salary in 24Q waits for payroll (v1.1).
+- Statement import: Excel and PDF read directly, not only CSV and MT940 (T-910).
+- Cheque printing: per-bank layout designer (T-912).
+- Email with OAuth for Gmail and Microsoft (T-920).
+- SmartFind across all loaded companies (T-931).
+- Invoice template designer v2 items still missing: multiple logos per invoice and custom images (T-923).
+
+**Exit criteria:** one month of TDS and bank reconciliation for a pilot business with no CSV conversion step.
+
+### v1.9 — Launch hardening (Month 24)
+**Goal:** the items the launch checklist in section 4 still lists as open.
+
+**Features**
+- Signed installers for Windows, notarised macOS and Linux deb, rpm and AppImage (T-1030); tagged releases and changelog (T-009).
+- Auto-update with install and rollback (T-1031); opt-in crash upload and anonymous usage metrics (T-1032).
+- Performance targets in CI at 1 lakh and 10 lakh vouchers; install under 80 MB and heap under 300 MB (T-1002, T-1003, T-008).
+- Parity: keystroke-parity run with 10 experienced Tally users, deviations fixed (T-490, T-491); 20 real companies compared to the paisa (T-790, T-791).
+- Migration tested on 50+ real company files (T-1011).
+- Localisation: all messages and errors in Hindi and the 8 regional languages, native-speaker review; Indian number grouping kept (T-741, T-1020).
+- Accessibility: screen-reader audit (T-1021).
+- Security review and penetration test covering local file, server mode and gateway (T-1005).
+- Licensing and activation, once the pricing decision is made (T-1033).
+- Website, download page and legal-reviewed comparative claims (T-1034); support desk and compliance-rules update process (T-1035).
+- Final legal sign-off on parity and branding (T-792, T-1092).
+
+**Exit criteria:** every item in the launch checklist in section 4 is ticked, and the release build passes all gates.
+
 ### v2.0 — Platform (Month 17+)
 - Browser client GA using the same UI and keymap.
 - Public plugin API (JavaScript) and REST API with webhooks; plugin marketplace.
 - International packs: UAE/GCC VAT, Saudi e-invoicing, Kenya eTIMS, bilingual invoices.
 - Server scaling beyond 25 concurrent users.
 - Decision point: TDL add-on compatibility layer (see open questions).
+
+---
+
+## 5a. Parity gap register (open after 1.0.1)
+
+Each gap is tied to its TASKS.md ID. The target version is a proposal; re-plan with the owner before it is committed.
+
+| Area | Gap in 1.0.1 | Target | Task IDs |
+| --- | --- | --- | --- |
+| Accounting | Bill-wise allocation and bill-wise opening balances | v1.5 | T-203, T-305 |
+| Accounting | Cost centres: allocation and reports | v1.5 | T-206, T-306, T-431 |
+| Accounting | Multi-currency, currency master, forex gain/loss | v1.5 | T-205, T-308 |
+| Accounting | Budgets and scenarios | v1.5 | T-207 |
+| Accounting | Reversing journal and memorandum behaviour | v1.5 | T-309 |
+| Accounting | Warnings: credit limit, duplicate reference, back-dated | v1.5 | T-310 |
+| Accounting | Multi-user auto numbering | v1.5 | T-304 |
+| Accounting | Sub-forms and multi-create/alter grids | v1.5 | T-214, T-215, T-324–T-326, T-521 |
+| Accounting | Append-only change log table | v1.5 | T-105 |
+| Reports | Cash Flow, Funds Flow, Balance Sheet vertical view | v1.6 | T-424, T-426 |
+| Reports | Outstandings ageing; Group Vouchers; interest; statistics | v1.6 | T-422, T-429, T-430, T-431 |
+| Reports | Exception views (overdue, post-dated, memorandum, reversing) | v1.6 | T-432 |
+| Reports | Basis of values (Ctrl+B), change view, F7 recalculation | v1.6 | T-404, T-405 |
+| Reports | Column add, alter, delete, auto-repeat (Alt+N); saved views | v1.6 | T-406, T-407 |
+| Reports | Breadcrumb trail; +/- period in all reports | v1.6 | T-409, T-410 |
+| Export | Native .xlsx export; Excel import templates (Alt+O) | v1.6 | T-440, T-446 |
+| Inventory | Multi-godown and batch allocation; actual vs billed quantity | v1.7 | T-508, T-523 |
+| Inventory | Job work orders and reports | v1.7 | T-601, T-603 |
+| GST | Multiple GSTINs; ITC reversal rules 42/43; tobacco cess | v1.7 | T-611, T-613 |
+| GST | Advances and amendments; Alt+J statutory adjustments | v1.7 | T-615, T-616 |
+| GST | Offline-tool validation of GSTR-1/3B JSON | v1.7 | T-619, T-690 |
+| GST | GSTR-9 tables 9–16; GSTR-2A; IMS push | v1.7 | T-807, T-808 |
+| GST | Live filing, e-Invoice, e-Way Bill on the government portal | Blocked | T-801 (GSP partner decision) |
+| Invoice | Signature image, international words, QR; per-type print-after-save | v1.7 | T-620, T-621 |
+| TDS | FVU file for 24Q, 26Q, 27Q, 27EQ; 24Q salary | v1.8 (24Q salary after v1.1) | T-904 |
+| Banking | Statement import from Excel and PDF | v1.8 | T-910 |
+| Banking | Per-bank cheque layout designer | v1.8 | T-912 |
+| Sharing | OAuth email; invoice template v2 logos and custom images | v1.8 | T-920, T-923 |
+| Search | SmartFind across all loaded companies | v1.8 | T-931 |
+| Platform | Signed installers, macOS and Linux builds, auto-update rollback | v1.9 | T-1030, T-1031, T-009 |
+| Platform | Crash upload, usage metrics, CI performance gates | v1.9 | T-1032, T-1002, T-1003, T-008 |
+| Quality | Keystroke parity with 10 users; 20 real companies to the paisa | v1.9 | T-490, T-491, T-790, T-791 |
+| Quality | Migration on 50+ files; penetration test | v1.9 | T-1011, T-1005 |
+| Localisation | Hindi messages and errors; 8 regional languages reviewed | v1.9 | T-741, T-1020 |
+| Accessibility | Screen-reader audit | v1.9 | T-1021 |
+| Business | Licensing, website, support desk, legal sign-off | v1.9 | T-1033, T-1034, T-1035, T-792, T-1092 |
+
+Shortcuts listed for v0.4 but not built in 1.0.1: Ctrl+B and Alt+N. Both move to v1.6.
 
 ---
 
