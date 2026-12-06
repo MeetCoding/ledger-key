@@ -526,6 +526,9 @@ document.addEventListener('keydown', e => {
   App.lastActivity = Date.now();
   const k = typeof Keymap !== 'undefined' ? Keymap.translate(keyName(e)) : keyName(e);
   if (k === 'Alt' || k === 'Control' || k === 'Shift' || k === 'Meta') { if (k === 'Alt') e.preventDefault(); return; }
+  // native text editing in a field: copy, cut, paste, undo, redo are left to the browser (TallyPrime: Ctrl+C / Ctrl+V in input fields)
+  const ae = document.activeElement;
+  if (/^Ctrl\+(C|V|X|Z|Y|Shift\+Z)$/.test(k) && ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && !ae.readOnly) return;
   try {
     const o = Overlay.top();
     if (o) { if (o.onKey(k, e) || isReserved(k)) e.preventDefault(); return; }

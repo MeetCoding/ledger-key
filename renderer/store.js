@@ -60,10 +60,10 @@
     async mailSet(cfg) { if (!String(cfg.host || '').trim()) throw new Error('Enter the SMTP server (e.g. smtp.gmail.com)'); const m = JSON.parse(localStorage.getItem('lk.mail') || '{}'); localStorage.setItem('lk.mail', JSON.stringify(Object.assign({}, cfg, { pass: cfg.pass ? 'set' : m.pass }))); return { ok: true, osEncrypted: false }; },
     async mailTest() { if (!JSON.parse(localStorage.getItem('lk.mail') || '{}').host) throw new Error('Set up e-mail first (Alt+M > E-mail Settings)'); return true; },
     async mailSend(msg) { if (!JSON.parse(localStorage.getItem('lk.mail') || '{}').host) throw new Error('Set up e-mail first (Alt+M > E-mail Settings)'); (window.__sentMail = window.__sentMail || []).push(msg); return { messageId: '<test-' + window.__sentMail.length + '@ledgerkey>', accepted: [msg.to] }; },
-    async checkUpdate() { return window.__updateInfo || { current: '1.0.0', latest: null, newer: false, note: 'Browser build: no update check' }; },
+    async checkUpdate() { return window.__updateInfo || { current: '1.0.1', latest: null, newer: false, note: 'Browser build: no update check' }; },
     async logError(x) { (window.__errorLog = window.__errorLog || []).push(x); return true; },
     async errorLog(act) { if (act === 'clear') window.__errorLog = []; return (window.__errorLog || []).map(x => x.kind + '  ' + x.message).join('\n'); },
-    async info() { return { version: '1.0.0', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
+    async info() { return { version: '1.0.1', electron: '-', chrome: navigator.userAgent, platform: navigator.platform, arch: '', dataDir: 'Browser storage', machine: window.__machine || 'Browser' }; }
   };
 
   function desktopStore() {

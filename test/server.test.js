@@ -62,6 +62,21 @@ test('changes replicate to every user and match the server', async () => {
   a.close(); b.close(); await s.stop();
 });
 
+test('every change is saved to disk, not only the first (regression)', async () => {
+  const { s, url } = await startServer({ acme: JSON.stringify(companyData('Acme').d) });
+  const a = await client(url, 'PC-A'); const A = await a.open('acme');
+  for (let i = 1; i <= 5; i++) { sale(A.books, 'Party ' + i, 100 * i); await a.settle(A); }
+  A.books.alterLedger(A.books.ledgerByName('Rent').id, { name: 'Office Rent' }); await a.settle(A);
+  const srv = s.cos.get('acme'); await s.flush(srv);
+  const saved = JSON.parse(fs.readFileSync(srv.file, 'utf8'));
+  assert.equal(saved.vouchers.length, 5);
+  assert.ok(saved.ledgers.some(l => l.name === 'Office Rent'));
+  assert.equal(fingerprint(saved), fingerprint(srv.books.d));
+  sale(A.books, 'Party 6', 600); await a.settle(A);
+  a.close(); await s.stop(); // stopping saves the last change too
+  assert.equal(JSON.parse(fs.readFileSync(srv.file, 'utf8')).vouchers.length, 6);
+});
+
 test('voucher locks and conflict messages', async () => {
   const base = companyData('Locks'); sale(base, 'Party 2', 500);
   const vid = base.d.vouchers[0].id;

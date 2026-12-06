@@ -8,7 +8,7 @@
 
   // ---------------------------------------------------------------- money
   function evalExpr(str) {
-    const s = String(str).replace(/,/g, '').replace(/\s+/g, '');
+    const s = String(str).replace(/,/g, '').replace(/\s+/g, '').replace(/\u20B9|Rs\.?|INR|[$\u20AC\u00A3]/gi, ''); // a currency symbol typed with the amount (Alt+4) is ignored
     if (!s) return null;
     let i = 0;
     function peek() { return s[i]; }
@@ -432,7 +432,7 @@
     }
     alterVoucherType(id, f) {
       const t = this.vtype(id); if (!t) throw new LedgerError('Voucher type not found');
-      if (f.name !== undefined) { const o = this.vtypeByName(f.name); if (o && o.id !== id) throw new LedgerError('Duplicate entry'); t.name = f.name.trim(); }
+      if (f.name !== undefined) { if (!String(f.name || '').trim()) throw new LedgerError('Name cannot be empty'); const o = this.vtypeByName(f.name); if (o && o.id !== id) throw new LedgerError('Duplicate entry: "' + f.name.trim() + '" already exists'); t.name = f.name.trim(); }
       if (f.abbr !== undefined) t.abbr = f.abbr.trim();
       if (f.base !== undefined && !t.predefined) { if (!BASE_BY_NAME[f.base]) throw new LedgerError('Select the type of voucher'); t.base = f.base; }
       this.reindex(); this.log('Altered', 'Voucher Type', t.id, t.name);
@@ -942,7 +942,7 @@
 
   const LK_HOOKS = {};
   const LK = {
-    APP_VERSION: '1.0.0', INSTRUMENT_KINDS, HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
+    APP_VERSION: '1.0.1', INSTRUMENT_KINDS, HOOKS: LK_HOOKS, INV_FEATURES, migrate, addDaysISO: addDays,
     MONTHS, WEEKDAYS, NATURE, PRIMARY_GROUPS, SUB_GROUPS, VOUCHER_BASES, BASE_BY_NAME,
     evalExpr, parseAmount, fmtAmount, fmtDrCr, parseDate, fmtDate, fmtDateLong, weekday, todayISO, addDays, addYears, fyStartOf, fyEndOf,
     newCompanyData, Books, LedgerError, parseXml, importTallyXml, norm

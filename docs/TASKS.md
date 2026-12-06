@@ -4,14 +4,14 @@
 > IDs are stable so they can be copied into an issue tracker. `→` marks a dependency.
 > Size: **S** ≤ 2 days · **M** 3–5 days · **L** 1–2 weeks · **XL** > 2 weeks (split before starting).
 
-## Status — 6 Dec 2026 (build v1.0.0)
+## Status — 6 Dec 2026 (build v1.0.1)
 
 Builds: `LedgerKey-0.4.0` … `0.8.0` portable exes and now `LedgerKey-1.0.0-portable.exe` (v0.9 TDS/TCS, banking, sharing, POS, dashboard, SmartFind; v1.0 hardening and experience). The engine and interface are written in JavaScript on Electron rather than the planned Rust + Tauri + React stack; the LAN server is a Node module that runs the same engine.
 
 | | Tasks |
 | --- | --- |
-| Done | 140 |
-| Partly done | 66 |
+| Done | 141 |
+| Partly done | 65 |
 | Not started | 50 |
 | Total | 256 |
 
@@ -19,7 +19,9 @@ Builds: `LedgerKey-0.4.0` … `0.8.0` portable exes and now `LedgerKey-1.0.0-por
 
 **v1.0 adds:** performance pass (1 lakh vouchers well inside targets), crash-safe saving with recovery, Tally migration check (Trial Balance and Stock Summary side by side), eight regional display languages (main screens), dark mode and high contrast, rebindable keymap and cheat sheet, per-screen help, report line selection and filter, update check, opt-in error log, shortcut coverage report.
 
-**Checks run for 1.0.0:** 101 engine and server unit tests, 475 keyboard-only UI checks in Chrome (10 suites), 35 checks on the real Electron app, performance at 1 lakh and 10 lakh vouchers, shortcut coverage.
+**Checks run for 1.0.1 (full test pass):** 137 engine and server unit tests (new: exhaustive core, inventory and cross-module suites, and a whole business year entered by two users on a server and compared byte for byte), 514 keyboard-only UI checks in Chrome (11 suites, new: every untested shortcut), a crawl of every screen, menu item and voucher type with drill-down in English, dark mode, Hindi and Gujarati (1,414 checks), 35 checks on the real Electron app, performance at 1 lakh vouchers, shortcut coverage 98.1%.
+
+**Fixed in 1.0.1:** server mode saved only the first change of an unencrypted company; Ctrl+C/V/X/Z blocked in text fields; sales returns valued at the selling price; physical stock difference in Stock Item Vouchers taken against all godowns; bank statement lines left matched to deleted/cancelled/altered vouchers; Ctrl+Enter in voucher lists needed the full name; unit decimals unchecked on alter; stock category cycles; blank voucher-type name; no GSTR-3B warning for composition dealers. Added Ctrl+Alt+I, Shift+Enter (T-408) and Alt+4/Ctrl+4.
 
 **Not done (business and external):** GSP partner (T-801) and pilots (T-890, T-990), Gate 2 (T-790–T-792), 50-company migration test (T-1011), security review (T-1005), licensing (T-1033), website (T-1034), support (T-1035), code signing (T-1030), legal sign-off (T-1092). Product gaps: payroll, bill-wise details, cost centres, multi-currency, job work, Alt+4/Ctrl+4, Ctrl+B, Alt+N, Shift+Enter.
 
@@ -63,7 +65,7 @@ Builds: `LedgerKey-0.4.0` … `0.8.0` portable exes and now `LedgerKey-1.0.0-por
 - [x] **T-110** Key event capture normalised across OSes (Ctrl/Alt/Cmd mapping on macOS) — M — Cmd maps to Ctrl on macOS
 - [x] **T-111** Scope resolution: global → screen → field, with precedence tests — M — overlay → screen → right-bar → global
 - [x] **T-112** Hidden keys (work without visible buttons) — S
-- [ ] **T-113** Default keymap file locked to TallyPrime parity, one test per binding — M — **partial:** default keymap matches TallyPrime for implemented screens; e2e tests cover the main bindings, not every one
+- [ ] **T-113** Default keymap file locked to TallyPrime parity, one test per binding — M — **partial:** default keymap matches TallyPrime for implemented screens; `test/e2e-shortcuts.mjs` and the other e2e suites press 106 of the 108 published keys (98.1%); Ctrl+B and Alt+N wait for T-404/T-406
 - [x] **T-114** Mnemonic-letter highlighting and letter-press activation in menus — S
 - [x] **T-115** Ctrl+/ shortcut cheat-sheet overlay generated from keymap — S — Ctrl+/ and F1 > Keyboard Shortcuts
 
@@ -172,11 +174,11 @@ Builds: `LedgerKey-0.4.0` … `0.8.0` portable exes and now `LedgerKey-1.0.0-por
 - [x] **T-401** Report query layer over posted vouchers (period, grouping, running balance) — XL → split: T-401a ledger/group balances, T-401b period aggregation, T-401c running balances — engine written in JavaScript
 - [ ] **T-402** Streaming rows: first screen < 300 ms, rest progressive — M
 - [x] **T-403** Report framework: definition, columns, drill-down target per row — L
-- [ ] **T-404** Toolkit: detailed/condensed, basis of values, change view, exceptions — L — **partial:** detailed/condensed only; Ctrl+B, Ctrl+H, Ctrl+J not yet
+- [ ] **T-404** Toolkit: detailed/condensed, basis of values, change view, exceptions — L — **partial:** detailed/condensed (Alt+F1), exception reports (Ctrl+J, v1.0), filter (Ctrl+F); basis of values (Ctrl+B) and change view in reports not yet
 - [ ] **T-405** Filter by conditions (Ctrl+F) with recalculation (F7) — L — **partial:** Ctrl+F filters report lines by text; no condition builder or F7 recalculation
 - [ ] **T-406** Columns: add, alter, delete, auto-repeat (by month/quarter/company/cost centre) — L
 - [ ] **T-407** Saved views per user — M
-- [ ] **T-408** Line hide/unhide, selection, multi-select, invert, expand/collapse — M — **partial:** hide/unhide lines done; multi-select not yet
+- [x] **T-408** Line hide/unhide, selection, multi-select, invert, expand/collapse — M — Ctrl+R/Ctrl+U/Alt+U hide and unhide; Space, Shift+Space, Shift+Up/Down, Ctrl+Shift+Home/End select; Ctrl+Alt+I inverts; Shift+Enter expands or collapses a line (in the condensed view it opens only that line)
 - [ ] **T-409** Breadcrumb drill-down; Esc returns to same line; Ctrl+Enter alter and refresh — M — **partial:** Esc returns to the same line, Ctrl+Enter alters; no breadcrumb trail
 - [ ] **T-410** +/- next/previous period or report in sequence — S — **partial:** +/- in Day Book only
 
@@ -402,7 +404,7 @@ Builds: `LedgerKey-0.4.0` … `0.8.0` portable exes and now `LedgerKey-1.0.0-por
 
 ### Launch checklist
 - [ ] **T-1090** Re-run Gates 1–3 on the release build — M — **partial:** automated gates re-run on the 1.0.0 build; pilot gates not
-- [ ] **T-1091** Shortcut coverage report: 100% core, ≥ 90% overall — S — **partial:** docs/SHORTCUT-COVERAGE.md: 93% of core and 94% of all listed keys implemented (target 100% / 90%); 70% pressed in e2e tests
+- [ ] **T-1091** Shortcut coverage report: 100% core, ≥ 90% overall — S — **partial:** docs/SHORTCUT-COVERAGE.md: 97.7% of core and 98.1% of all listed keys implemented and pressed in e2e tests (target 100% / 90%); missing Ctrl+B (basis of values, T-404) and Alt+N (auto-repeat columns, T-406)
 - [ ] **T-1092** Final legal sign-off — S
 - [ ] **T-1093** Tag and publish v1.0 to stable channel — S — **partial:** LedgerKey-1.0.0-portable.exe built; tagging/publishing a release is blocked from these sessions (HTTP 403)
 

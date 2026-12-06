@@ -321,7 +321,8 @@
     'Online': 'ऑनलाइन',
     'Voucher': 'वाउचर',
     'Time': 'समय',
-    'Document': 'दस्तावेज़'
+    'Document': 'दस्तावेज़',
+    'This line has no details to expand': 'इस पंक्ति में खोलने के लिए विवरण नहीं है'
   };
   const DICTS = { hi: HI };
   const LANGS = [{ code: 'en', name: 'English', native: 'English' }, { code: 'hi', name: 'Hindi', native: 'हिन्दी' }];

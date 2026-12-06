@@ -363,6 +363,26 @@
     return { uri: upiUri({ pa: s.upiId, pn: s.upiName || this.company.mailingName || this.company.name, am, tn: 'Invoice ' + no, tr: no }), amount: am, upiId: s.upiId };
   };
 
+  // ---------------------------------------------------------------- keep statement matches in step with the vouchers
+  // A statement line matched to a voucher that is deleted, cancelled, made optional, or altered so that it no longer
+  // carries that amount on that bank is released, so it shows again under "not in books" and can be matched afresh.
+  function releaseLines(b, vid) {
+    const S = b.d.banking && b.d.banking.statements; if (!S) return;
+    const v = b.voucher(vid); const live = v && !v.cancelled && !v.optional;
+    for (const lid of Object.keys(S)) {
+      const amt = live ? v.entries.filter(e => e.ledgerId === lid).reduce((t, e) => t + e.amount, 0) : 0;
+      for (const l of S[lid]) if (l.vid === vid && (!live || amt !== l.amount)) {
+        l.vid = null;
+        if (v && v.bankDates) { delete v.bankDates[lid]; if (!Object.keys(v.bankDates).length) delete v.bankDates; }
+      }
+    }
+    if (live && v.bankDates) { for (const lid of Object.keys(v.bankDates)) if (!v.entries.some(e => e.ledgerId === lid)) delete v.bankDates[lid]; if (!Object.keys(v.bankDates).length) delete v.bankDates; }
+  }
+  const saveV = B.saveVoucher, delV = B.deleteVoucher, cancelV = B.cancelVoucher;
+  B.saveVoucher = function (v) { const r = saveV.apply(this, arguments); if (v && v.id && r) releaseLines(this, r.id); return r; };
+  B.deleteVoucher = function (id) { const r = delV.apply(this, arguments); releaseLines(this, id); return r; };
+  B.cancelVoucher = function (id) { const r = cancelV.apply(this, arguments); releaseLines(this, id); return r; };
+
   Object.assign(LK, { BANK_RULES: RULES, CHEQUE_LAYOUTS, IFSC_RE, UPI_RE, parseBankCsv, parseMt940, parseBankStatement, parseStmtDate, parseStmtAmount, upiUri, addMonths });
   if (typeof module !== 'undefined' && module.exports) module.exports = LK;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -220,7 +220,22 @@ document.addEventListener('DOMContentLoaded', () => { A11y.start(); });
   const marks = s => (s._marks = s._marks || new Set());
   const markRow = (s, tr, on) => { if (!tr || !s.selectable(tr._row)) return; const m = marks(s); const k = tr._row.key; if (on === undefined ? !m.has(k) : on) m.add(k); else m.delete(k); };
   P.paintSel = function () { paintSel.call(this); const m = this._marks; for (const list of this.rowEls) for (const tr of list) tr.classList.toggle('marked', !!(m && m.has(tr._row.key))); };
-  P.rowsOf = function (side) { const rows = rowsOf.call(this, side); if (!this._filter) return rows; const q = this._filter.toLowerCase(); return rows.filter(r => /total/.test(r.cls || '') || [r.label, ...(r.cells || [])].some(c => String(c || '').toLowerCase().includes(q))); };
+  P.rowsOf = function (side) {
+    let rows = rowsOf.call(this, side);
+    if (this._collapsed && this._collapsed.size) { // Shift+Enter: lines under a collapsed line (deeper indent) are not shown
+      const out = []; let skipBelow = null;
+      for (const r of rows) {
+        const d = r.ind || 0;
+        if (skipBelow !== null) { if (d > skipBelow) continue; skipBelow = null; }
+        out.push(r); if (r.key && this._collapsed.has(r.key)) skipBelow = d;
+      }
+      rows = out;
+    }
+    if (!this._filter) return rows; const q = this._filter.toLowerCase(); return rows.filter(r => /total/.test(r.cls || '') || [r.label, ...(r.cells || [])].some(c => String(c || '').toLowerCase().includes(q)));
+  };
+  /** Rows of the current model on one side, unfiltered, and whether a row has lines under it. */
+  const modelRows = (s, side) => { const m = s.model; return m.type === 'tshape' ? (side === 0 ? m.left.rows : m.right.rows) : m.rows; };
+  const hasChildren = (rows, i) => i + 1 < rows.length && (rows[i + 1].ind || 0) > (rows[i].ind || 0);
   P.rebuild = function () { sub.call(this); if (this._filter) this.subEl.textContent += '  ·  Filter: "' + this._filter + '" (Ctrl+F to change)'; if (this._marks && this._marks.size) this.subEl.textContent += '  ·  ' + this._marks.size + ' selected'; };
   P.exportRows = function () {
     const out = exportRows.call(this); const m = this._marks;
@@ -235,6 +250,20 @@ document.addEventListener('DOMContentLoaded', () => { A11y.start(); });
     if (k === 'Space') { markRow(this, list[this.sel.i]); this.move(1); refresh(); return true; }
     if (k === 'Shift+Space') { const all = list.filter(tr => this.selectable(tr._row)); const on = all.some(tr => !marks(this).has(tr._row.key)); all.forEach(tr => markRow(this, tr, on)); refresh(); return true; }
     if (k === 'Shift+ArrowDown' || k === 'Shift+ArrowUp') { markRow(this, list[this.sel.i], true); this.move(k === 'Shift+ArrowDown' ? 1 : -1); markRow(this, list[this.sel.i], true); refresh(); return true; }
+    if (k === 'Ctrl+Alt+I') { list.forEach(tr => markRow(this, tr)); refresh(); return true; } // invert the selection
+    if (k === 'Shift+Enter') { // expand or collapse the line under the cursor
+      const tr = list[this.sel.i]; const row = tr && tr._row; if (!row || !row.key) return true;
+      const c = this._collapsed = this._collapsed || new Set();
+      const rows = modelRows(this, this.sel.side); const i = rows.indexOf(row);
+      if (hasChildren(rows, i)) { if (c.has(row.key)) c.delete(row.key); else c.add(row.key); this.render(); return true; }
+      if (!this.detailed && this.cfg.detailable !== false) {
+        // condensed view: open only this line - show details and keep every other line that has details collapsed
+        this.detailed = true; this.selKey = row.key; this.rebuild();
+        for (const side of [0, 1]) { if (side === 1 && this.model.type !== 'tshape') break; const rs = modelRows(this, side); rs.forEach((r, j) => { if (r.key && r.key !== row.key && hasChildren(rs, j)) c.add(r.key); }); }
+        c.delete(row.key); this.render(); return true;
+      }
+      Toast.show('This line has no details to expand'); return true;
+    }
     if (k === 'Ctrl+Shift+Home' || k === 'Ctrl+Shift+End') { const a = k.endsWith('Home') ? 0 : this.sel.i, z = k.endsWith('Home') ? this.sel.i : list.length - 1; for (let i = a; i <= z; i++) markRow(this, list[i], true); refresh(); return true; }
     if (k === 'Ctrl+F') {
       Dialog.prompt('Filter', [{ key: 'q', label: 'Show lines containing (blank shows all)', value: this._filter || '' }]).then(r => { if (!r) return; this._filter = r.q.trim(); this.rebuild(); });
@@ -263,6 +292,14 @@ GLOBAL_KEYS['Ctrl+J'] = async () => {
   const x = it.value; if (x.action) return x.run(); const sc = await x.run(); if (sc) App.push(sc);
 };
 GLOBAL_KEYS['Ctrl+Alt+C'] = () => { const a = document.activeElement; if (a && a.tagName === 'INPUT') { fieldClip = a.value; try { navigator.clipboard && navigator.clipboard.writeText(a.value); } catch (e) { /* ignore */ } Toast.show('Copied: ' + (a.value.length > 40 ? a.value.slice(0, 40) + '…' : a.value)); } };
+/** Alt+4 / Ctrl+4: type the company's currency symbol at the cursor (TallyPrime parity). */
+GLOBAL_KEYS['Alt+4'] = GLOBAL_KEYS['Ctrl+4'] = () => {
+  const a = document.activeElement; if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA') || a.readOnly) return;
+  const sym = (App.books && App.books.company.currencySymbol) || '\u20B9';
+  const at = a.selectionStart != null ? a.selectionStart : a.value.length, end = a.selectionEnd != null ? a.selectionEnd : at;
+  a.value = a.value.slice(0, at) + sym + a.value.slice(end); try { a.setSelectionRange(at + sym.length, at + sym.length); } catch (e) { /* number inputs */ }
+  a.dispatchEvent(new Event('input', { bubbles: true }));
+};
 GLOBAL_KEYS['Ctrl+Alt+V'] = () => { const a = document.activeElement; if (a && a.tagName === 'INPUT' && !a.readOnly && fieldClip) { a.value = fieldClip; a.dispatchEvent(new Event('input', { bubbles: true })); } };
 
 /* ---------------------------------------------------------------- vouchers: Ctrl+T post-dated, Ctrl+F stat autofill */

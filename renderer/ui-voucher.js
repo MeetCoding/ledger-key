@@ -983,9 +983,11 @@ class VoucherScreen extends Screen {
       if (k === 'ArrowDown') { this.lp.move(1); return true; }
       if (k === 'ArrowUp') { this.lp.move(-1); return true; }
       if (k === 'Ctrl+Enter') {
-        const v = this.input(fid).value; const p = this.parseFid(fid);
-        if (p && p.fld === 'it') { const it = this.b.itemByName(v); if (it) Actions.alterItem(it.id); }
-        else { const l = this.b.ledgerByName(v); if (l) Actions.alterLedger(l.id); }
+        // the highlighted entry of the list, or the name typed in full
+        const cur = this.lp.current && this.lp.current(); const typed = this.input(fid).value;
+        const v = cur && !cur.eol && cur.label ? cur.label : typed; const p = this.parseFid(fid);
+        if (p && p.fld === 'it') { const it = this.b.itemByName(v) || this.b.itemByName(typed); if (it) Actions.alterItem(it.id); else Toast.show('Select a stock item to alter'); }
+        else { const l = this.b.ledgerByName(v) || this.b.ledgerByName(typed); if (l) Actions.alterLedger(l.id); else Toast.show('Select a ledger to alter'); }
         return true;
       }
     }

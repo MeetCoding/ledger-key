@@ -165,21 +165,35 @@ class LKServer {
   }
   /** Run changes to one company strictly one after another. */
   enqueue(co, fn) { const p = co.queue.then(fn); co.queue = p.catch(() => null); return p; }
+  /** Save the company after a change. Changes that arrive while a write is running are coalesced into the next write. */
   persist(co) {
     co.dirty = true;
-    if (co.writing) return co.writing;
-    co.writing = (async () => {
+    if (!co.writing) co.writing = this.writeLoop(co);
+    return co.writing;
+  }
+  async writeLoop(co) {
+    await null; // always yield first, so co.writing is set before the loop can finish (it used to finish synchronously and stay set)
+    try {
       while (co.dirty) {
         co.dirty = false;
         let text = JSON.stringify(co.books.d);
         if (co.vk) text = await LK.encryptCompany(text, co.vk);
-        const tmp = co.file + '.tmp'; fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, co.file);
+        const tmp = co.file + '.tmp';
+        const fd = fs.openSync(tmp, 'w');
+        try { fs.writeSync(fd, text, null, 'utf8'); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+        fs.renameSync(tmp, co.file);
+        co.saveError = null;
       }
-      co.writing = null;
-    })();
-    return co.writing;
+    } catch (e) {
+      co.saveError = e.message; co.dirty = true; // keep the change marked unsaved; the next change or flush tries again
+      this.log && this.log('Could not save ' + co.id + ': ' + e.message);
+    } finally { co.writing = null; }
   }
-  async flush(co) { await co.queue; if (co.writing) await co.writing; }
+  async flush(co) {
+    await co.queue;
+    for (let i = 0; i < 3 && (co.writing || co.dirty); i++) { if (co.writing) await co.writing; else if (co.dirty) await this.persist(co); }
+    if (co.saveError) throw new Error('Could not save ' + co.id + ': ' + co.saveError);
+  }
   /** A change made by the server itself (logins, overrides): saved and every client reloads. */
   serverChange(co, fn) {
     return this.enqueue(co, async () => {

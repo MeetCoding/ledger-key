@@ -138,7 +138,7 @@ class ReportScreen extends Screen {
       { key: 'F2', label: this.cfg.periodMode === 'day' ? 'Date' : 'Period', run: () => this.changePeriod(false), off: this.cfg.periodMode === 'none' },
       { key: 'Alt+F2', label: 'Change Period', run: () => this.changePeriod(true), off: this.cfg.periodMode === 'none' }
     ];
-    if (this.cfg.detailable !== false) b.push({ key: 'Alt+F1', label: this.detailed ? 'Condensed' : 'Detailed', run: () => { this.detailed = !this.detailed; this.rebuild(); } });
+    if (this.cfg.detailable !== false) b.push({ key: 'Alt+F1', label: this.detailed ? 'Condensed' : 'Detailed', run: () => { this.detailed = !this.detailed; this._collapsed = null; this.rebuild(); } });
     if (vr) b.push({ key: 'Alt+A', label: 'Add Vch', run: () => this.voucherAction('add') }, { key: 'Alt+I', label: 'Insert Vch', run: () => this.voucherAction('insert') },
       { key: 'Alt+2', label: 'Duplicate Vch', run: () => this.voucherAction('dup') }, { key: 'Alt+D', label: 'Delete Vch', run: () => this.voucherAction('delete') },
       { key: 'Alt+X', label: 'Cancel Vch', run: () => this.voucherAction('cancel') });
@@ -566,8 +566,11 @@ const SHORTCUTS = [
   ['Reports'],
   ['Enter', 'Drill down', 'Reports'], ['Ctrl+Enter', 'Alter master or voucher under the cursor', 'Reports'], ['Alt+F1', 'Detailed / condensed view', 'Reports'],
   ['Ctrl+R / Ctrl+U / Alt+U', 'Hide line / unhide last / unhide all', 'Reports'], ['+ / -', 'Next / previous day', 'Day Book'],
+  ['Space / Shift+Space / Ctrl+Alt+I', 'Select line / select all / invert the selection', 'Reports'], ['Shift+Up / Shift+Down', 'Extend the selection', 'Reports'],
+  ['Ctrl+Shift+Home / Ctrl+Shift+End', 'Select to the top / to the end', 'Reports'], ['Shift+Enter', 'Expand or collapse the line', 'Reports'],
   ['F4', 'Change ledger / stock item / stock group / godown', 'Ledger, stock and godown reports'], ['← / →', 'Move between Liabilities and Assets sides', 'Balance Sheet, P&L'],
   ['Typing'],
   ['Amounts', 'Accept arithmetic: 1200*3+500', 'Any amount field'], ['Quantities', '10 · 2.5 · 3 box (alternate unit) · 2-5 (compound unit)', 'Item quantity fields'], ['Dates', '1  ·  1-4  ·  1/4/26  ·  1-Apr-2026', 'Any date field'],
-  ['Lists', 'Type part of a name to filter, ↑ ↓ to move, Enter to pick, Alt+C to create', 'Any list field']
+  ['Lists', 'Type part of a name to filter, ↑ ↓ to move, Enter to pick, Alt+C to create', 'Any list field'],
+  ['Alt+4 / Ctrl+4', 'Insert the currency symbol (₹) at the cursor', 'Any input field']
 ];

@@ -75,7 +75,7 @@ await app.close();
 check((await win.textContent('#crumb-company')) === 'Disk Test Co', 'company re-opened from disk after restart');
 // ---- v0.7: machine name, encryption on disk, scheduled backups, data path, server mode and discovery
 const info = await win.evaluate(() => Store.info());
-check(info.version === '1.0.0' && !!info.machine, 'app reports version ' + info.version + ' and machine ' + info.machine);
+check(info.version === '1.0.1' && !!info.machine, 'app reports version ' + info.version + ' and machine ' + info.machine);
 const bad = await win.evaluate(() => Store.openUrl('https://example.com/phish').then(() => 'opened', e => e.message));
 check(/Only government tax portals/.test(bad), 'portal opener refuses non-government addresses');
 // ---- v0.9 / v1.0: share links, e-mail settings in the OS key store, error log, update check

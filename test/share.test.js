@@ -98,6 +98,7 @@ test('POS sale: GST, split payments, credit to a customer, round off', () => {
   assert.deepEqual(v.entries.map(e => [b.ledger(e.ledgerId).name, e.amount]).sort(), [['CGST', -R(13.5)], ['Card Settlement', R(77)], ['Cash', R(100)], ['Counter Sales', -R(150)], ['SGST', -R(13.5)]].sort());
   assert.equal(v.gst.status !== 'none', true);
   const r2 = b.posSale({ date: '2026-12-06', items: [{ itemId: it.id, qty: 1 * Q, rate: R(49.5), discBp: 0 }], payments: [{ ledgerId: cash.id, amount: R(50) }], customerId: cust.id, salesLedgerId: sales.id, roundOff: true });
-  assert.equal(r2.total, R(58)); assert.equal(r2.roundOff, -R(0.42)); // 49.50 + CGST 4.46 + SGST 4.46 assert.equal(r2.voucher.entries.find(e => e.ledgerId === cust.id).amount, R(8));
+  assert.equal(r2.total, R(58)); assert.equal(r2.roundOff, -R(0.42)); // 49.50 + CGST 4.46 + SGST 4.46
+  assert.equal(r2.voucher.entries.find(e => e.ledgerId === cust.id).amount, R(8));
   assert.equal(b.d.vouchers.length, 2);
 });

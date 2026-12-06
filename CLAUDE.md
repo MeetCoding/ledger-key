@@ -1,6 +1,6 @@
 # CLAUDE.md — LedgerKey
 
-Keyboard-first accounting app that copies TallyPrime's screens and shortcuts. Electron desktop app, plain JavaScript, no build step for the UI. Current build: **1.0.0** (PLAN.md v0.1–v1.0; business items such as licensing, signing, pilots and legal review are open). The roadmap is `docs/PLAN.md`; task status (256 tasks, done / partial / not started) is `docs/TASKS.md`. Update TASKS.md whenever a task changes state.
+Keyboard-first accounting app that copies TallyPrime's screens and shortcuts. Electron desktop app, plain JavaScript, no build step for the UI. Current build: **1.0.1** (PLAN.md v0.1–v1.0 plus the full test pass; business items such as licensing, signing, pilots and legal review are open). The roadmap is `docs/PLAN.md`; task status (256 tasks, done / partial / not started) is `docs/TASKS.md`. Update TASKS.md whenever a task changes state.
 
 ## Map
 
@@ -63,19 +63,26 @@ Engine files (`core`, `inventory`, `gst`, `gst-online`, `security`, `remote`, `i
 - Anything that walks every voucher per party/ledger must do it in one pass (see `ageingOf`, `dashboard`): `perf.mjs` catches O(parties × vouchers) code.
 - TDS/TCS: snapshots (`v.tds`) are stored at save and refreshed for the party's later vouchers (yearly limits); rules live in `RULES`/`NATURES` in tds.js.
 - `pos` on a voucher is the GST place of supply; POS payments are `posPay`.
-- Main-process file writes go through `writeAtomic(file, text, { backup: true })`; reads of company files through `readCompany()`.
+- Main-process file writes go through `writeAtomic(file, text, { backup: true })`; reads of company files through `readCompany()`. The LAN server saves through `persist(co)` → `writeLoop` (coalesced, fsync); never set `co.writing` from code that may finish synchronously.
+- Stock: sales returns (Credit Note, Rejection In) come back at the current cost and count as reduced outwards; godown transfers move quantity, not cost.
+- Banking: statement lines are released when their voucher is deleted, cancelled, made optional or no longer carries that amount (wrappers at the end of banking.js).
+- The keydown handler leaves Ctrl+C/V/X/Z/Y to the browser when the focus is in an editable field; don't bind those keys on screens with inputs.
 - The Edit Log, once on, cannot be switched off (`setFeatures` throws). Entries are hash-chained: `sealLog()` before saving, `verifyEditLog()` to check.
 
 ## Tests (run all before a build)
 
 ```
-npm test                                   # 101 unit tests incl. 25-user server load test (~25 s)
+npm test                                   # 137 unit tests incl. 25-user server load test and a whole business year
+                                           # entered by two users on a server, compared byte for byte (~27 s)
 cd renderer && python3 -m http.server 8765 &   # then, from the root:
-for f in e2e e2e-extra e2e-inventory e2e-gst e2e-security e2e-gst-online e2e-tds e2e-banking e2e-share e2e-v1; do node test/$f.mjs; done   # 475 keyboard-only checks
+for f in e2e e2e-extra e2e-inventory e2e-gst e2e-security e2e-gst-online e2e-tds e2e-banking e2e-share e2e-v1 e2e-shortcuts; do node test/$f.mjs; done   # 514 keyboard-only checks
+node test/e2e-crawl.mjs                    # ~1,400 checks: every Go To entry, menu item and voucher type, drill-down, in English/dark/Hindi/Gujarati (~7 min)
 xvfb-run -a node test/electron-smoke.mjs   # 35 checks against the real Electron app (incl. power-cut recovery, mail settings)
 node test/perf.mjs 100000                  # timings at 1 lakh vouchers (exit 1 if a target is missed); 1000000 needs --max-old-space-size=12000
 node test/shortcut-coverage.mjs            # writes docs/SHORTCUT-COVERAGE.md from PLAN.md's "Shortcuts delivered" lists
 ```
+
+`test/fixtures/year.js` is a whole business year (inventory, orders, GST, TDS, banking, POS) as steps that look everything up by name; `workflow.test.js` runs it locally and through the server, the crawl and `e2e-shortcuts.mjs` load it into the browser with `page.evaluate` (the page's CSP blocks `addScriptTag`). The `*-full.test.js` files are the exhaustive per-module suites; add a case there when you fix a bug.
 
 e2e tests import Playwright from `/opt/npm-tools/node_modules/playwright` and use Chrome at `/usr/bin/google-chrome` (adjust on another machine). They clear localStorage and drive the app by keys. Screenshots go to `/tmp/lk-shots`. `test/core.test.js` expects core-only Tally import behaviour, so run it on its own (that is what `npm test` does).
 

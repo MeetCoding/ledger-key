@@ -628,6 +628,7 @@
       t31: { a: T(), b: T(), c: T(), d: T(), e: T() }, t32: { unreg: new Map(), comp: new Map() },
       t4: { a1: T(), a2: T(), a3: T(), a4: T(), a5: T(), b1: T(), b2: T(), d1: T(), d2: T() }, t5: { gst: { inter: 0, intra: 0 }, nongst: { inter: 0, intra: 0 } } };
     if (!co.gstin) res.warnings.push('Company GSTIN is not set (F11: GST Details)');
+    if (co.regType === 'Composition') res.warnings.push('Composition taxpayers file CMP-08 and GSTR-4 instead of GSTR-3B');
     for (const { v, t, g } of this.gstVouchers(from, to)) {
       res.counts.total++;
       if (!g || g.status === 'none') { res.counts.notRelevant++; continue; }

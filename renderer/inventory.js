@@ -125,7 +125,7 @@
   };
   B.alterUnit = function (id, f) {
     const u = this.unit(id); if (!u) throw new LedgerError('Unit not found');
-    if (!u.compound) { if (f.symbol !== undefined) { invFree(this, 'unit', f.symbol, id); u.symbol = f.symbol.trim(); } if (f.formalName !== undefined) u.formalName = f.formalName.trim(); if (f.decimals !== undefined) u.decimals = Number(f.decimals) || 0; if (f.uqc !== undefined) u.uqc = f.uqc; }
+    if (!u.compound) { if (f.symbol !== undefined) { invFree(this, 'unit', f.symbol, id); u.symbol = f.symbol.trim(); } if (f.formalName !== undefined) u.formalName = f.formalName.trim(); if (f.decimals !== undefined) { const dec = Number(f.decimals || 0); if (!(dec >= 0 && dec <= 3)) throw new LedgerError('Decimal places must be 0 to 3'); u.decimals = dec; } if (f.uqc !== undefined) u.uqc = f.uqc; }
     changed(this, 'Altered', 'Unit', id, u.symbol); return u;
   };
   B.unitInUse = function (id) { return this.d.items.some(i => i.unitId === id || i.altUnitId === id) || this.d.units.some(u => u.firstId === id || u.secondId === id); };
@@ -155,13 +155,21 @@
   };
   B.createStockCategory = function (f) {
     invFree(this, 'cat', f.name); if (f.alias) invFree(this, 'cat', f.alias);
+    if (f.parentId && !this.stockCategory(f.parentId)) throw new LedgerError('Parent stock category not found');
     const c = { id: this.nextId('sc'), name: f.name.trim(), alias: (f.alias || '').trim(), parentId: f.parentId || null };
     this.d.stockCategories.push(c); changed(this, 'Created', 'Stock Category', c.id, c.name); return c;
   };
   B.alterStockCategory = function (id, f) {
     const c = this.stockCategory(id); if (!c) throw new LedgerError('Stock category not found');
     if (f.name !== undefined) { invFree(this, 'cat', f.name, id); c.name = f.name.trim(); }
-    if (f.alias !== undefined) c.alias = (f.alias || '').trim(); if (f.parentId !== undefined && f.parentId !== id) c.parentId = f.parentId || null;
+    if (f.alias !== undefined) c.alias = (f.alias || '').trim();
+    if (f.parentId !== undefined && f.parentId !== c.parentId) {
+      if (f.parentId) {
+        if (!this.stockCategory(f.parentId)) throw new LedgerError('Parent stock category not found');
+        for (let p = f.parentId, n = 0; p && n < 10000; p = (this.stockCategory(p) || {}).parentId, n++) if (p === id) throw new LedgerError('A category cannot be placed under itself');
+      }
+      c.parentId = f.parentId || null;
+    }
     changed(this, 'Altered', 'Stock Category', id, c.name); return c;
   };
   B.deleteStockCategory = function (id) {
@@ -399,6 +407,13 @@
       }
       const inRange = range && e.date >= range.from && e.date <= range.to;
       if (e.transfer) { move(e, e.dir === 'in' ? 1 : -1, e.qty); continue; } // godown/batch transfer: quantity moves, cost does not
+      if (e.dir === 'in' && (e.base === 'Credit Note' || e.base === 'Rejection In')) {
+        // sales return (Tally's default, "treat sales returns as inwards: No"): the goods come back at their current cost,
+        // the selling price does not change the cost of stock, and the quantity shows as reduced outwards
+        const r = curRate(); move(e, 1, e.qty); if (layered) addLayer(e.qty, r, e.date);
+        if (inRange) { st.outQty -= e.qty; st.outVal -= e.value; }
+        continue;
+      }
       if (e.dir === 'in') {
         const rate = e.qty ? e.value / (e.qty / Q) : 0;
         move(e, 1, e.qty);
@@ -491,18 +506,28 @@
     const close = this.stockState(to, { itemId, range: { from, to } }).get(itemId);
     const openingQty = godownId ? (open.godowns.get(godownId) || 0) : open.qty;
     const rows = []; let run = openingQty;
+    const bk = (g, b) => g + '|' + (b || ''); const held = new Map(); // quantity per godown and batch, for physical stock differences
+    for (const [k, b] of open.batches) held.set(k, b.qty);
     for (const v of this.sortedVouchers()) {
       if (v.date < from || v.date > to || !v.items) continue;
-      const lines = v.items.filter(x => x.itemId === itemId && x.dir !== 'order' && (!godownId || x.godownId === godownId));
+      const all = v.items.filter(x => x.itemId === itemId && x.dir !== 'order');
+      const lines = all.filter(x => !godownId || x.godownId === godownId);
+      const moves = this.voucherMovesStock(v);
+      const diffs = new Map(); // physical stock line -> quantity difference at its godown and batch
+      for (const x of all) {
+        const k = bk(x.godownId, x.batch), have = held.get(k) || 0;
+        const d = x.dir === 'in' ? x.qty : x.dir === 'out' ? -x.qty : x.qty - have;
+        if (x.dir === 'phys') diffs.set(x, d);
+        if (moves) held.set(k, have + d);
+      }
       if (!lines.length) continue;
       const t = this.vtype(v.typeId);
       const party = v.partyId ? this.ledger(v.partyId) : (v.entries[0] ? this.ledger(v.entries[0].ledgerId) : null);
       let inQ = 0, inV = 0, outQ = 0, outV = 0;
       for (const x of lines) {
         if (x.dir === 'in') { inQ += x.qty; inV += x.amount; } else if (x.dir === 'out') { outQ += x.qty; outV += x.amount; }
-        else { const have = run + inQ - outQ; const d = x.qty - have; if (d > 0) inQ += d; else outQ -= d; }
+        else { const d = diffs.get(x) || 0; if (d > 0) inQ += d; else outQ -= d; }
       }
-      const moves = this.voucherMovesStock(v);
       if (moves) run += inQ - outQ;
       rows.push({ voucherId: v.id, date: v.date, particulars: party ? party.name : (t.base === 'Stock Journal' ? (lines.some(x => x.dir === 'in') ? 'Production / Transfer in' : 'Consumption / Transfer out') : t.name),
         type: t.name, number: v.number, inQty: inQ, inValue: inV, outQty: outQ, outValue: outV, closingQty: run, cancelled: v.cancelled, optional: v.optional, noStock: !moves });

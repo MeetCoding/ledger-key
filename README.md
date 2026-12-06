@@ -1,4 +1,4 @@
-# LedgerKey 1.0.0
+# LedgerKey 1.0.1
 
 Keyboard-first accounting with Tally-style screens and shortcuts. Version 1.0 covers PLAN.md v0.1–v1.0: companies, accounting masters, vouchers and reports, inventory, Sales/Purchase Orders and GST (GSTR-1, GSTR-3B, JSON export, tax invoices), and now multi-user server mode, users and roles, period lock, company encryption, the Edit Log, split and group companies, scheduled backups and Hindi, and online GST compliance: e-invoices, e-way bills, return upload and filing status, GSTR-2B reconciliation with IMS, GSTR-9, MSME payables and notifications; TDS/TCS, banking (statement import, reconciliation, cheques, e-payments, UPI QR), e-mail and WhatsApp sharing, payment reminders, an invoice template designer, POS billing, a dashboard and SmartFind; and for 1.0 a performance pass, crash-safe saving, a Tally migration check, eight regional display languages, dark mode, a rebindable keymap, per-screen help and an update check.
 
@@ -6,7 +6,7 @@ Planning documents: [PLAN.md](docs/PLAN.md) and [TASKS.md](docs/TASKS.md). Notes
 
 ## Run on Windows
 
-1. Double-click `LedgerKey-1.0.0-portable.exe`. Nothing is installed. The first start takes a few seconds while the app unpacks itself.
+1. Double-click `LedgerKey-1.0.1-portable.exe`. Nothing is installed. The first start takes a few seconds while the app unpacks itself.
 2. The exe is not code-signed, so Windows SmartScreen may warn you. Choose **More info → Run anyway**.
 3. Company data is saved in `Documents\LedgerKey\Data` (one `.lkc` file per company). Change it with **Alt+Y → D**; back up with **Alt+Y → B** or schedule backups with **Alt+Y → K**.
 
@@ -24,6 +24,16 @@ Planning documents: [PLAN.md](docs/PLAN.md) and [TASKS.md](docs/TASKS.md). Notes
 | Printing | `Alt+P` in voucher alteration opens the tax invoice; `F12` copies, logo, declaration |
 | Help | `Ctrl+F1` help for the screen you are on; `F1` → `K` every shortcut, `C` printable cheat sheet, `M` keymap |
 
+## Fixed in 1.0.1 (full test pass)
+
+- **Server mode saved only the first change** of an unencrypted company to disk; later changes stayed in memory and were lost when the server stopped. Every change is now written (and flushed to disk).
+- **Copy and paste in text fields** (`Ctrl+C`, `Ctrl+V`, `Ctrl+X`, `Ctrl+Z`) were blocked by the shortcut handler; they now work as in any program.
+- **Sales returns** (Credit Note, Rejection In) brought goods back at the selling price, which raised the stock's average cost. They now come back at cost and show as reduced outwards, like TallyPrime's default.
+- **Physical stock** in the Stock Item Vouchers report compared the count with the item's total in every godown instead of the godown counted, so the running quantity was wrong when stock sat in more than one godown.
+- **Bank statement lines** stayed matched to a voucher after it was deleted, cancelled, made optional or changed to a different amount, so the BRS missed them. They are now released and can be matched again.
+- `Ctrl+Enter` on a ledger or item list in voucher entry alters the highlighted entry (it needed the full name typed before). Units refuse more than 3 decimals when altered too; stock categories cannot be placed under themselves; a voucher type cannot be renamed to blank; GSTR-3B warns composition dealers (they file CMP-08 and GSTR-4).
+- New keys: `Ctrl+Alt+I` inverts the selected lines in a report, `Shift+Enter` expands or collapses a line, `Alt+4` / `Ctrl+4` types the currency symbol.
+
 ## New in 1.0
 
 | What | Keys |
@@ -33,8 +43,8 @@ Planning documents: [PLAN.md](docs/PLAN.md) and [TASKS.md](docs/TASKS.md). Notes
 | Dark mode, contrast | `Ctrl+Alt+D` dark mode; `F1` → `P` Preferences: high contrast, thick focus outline, error log, update check |
 | Keymap | `F1` → `M`: `Enter` on a shortcut and press the new key; the old key takes the displaced action. `Alt+R` resets to the TallyPrime-parity default. `F1` → `C` prints the cheat sheet with your keys |
 | Help | `Ctrl+F1` explains the current screen and lists its keys |
-| Reports | `Ctrl+F` filters lines; `Space` selects a line, `Shift+Space` all, `Shift+↑/↓` extend, `Ctrl+Shift+Home/End` to the top/end; `Ctrl+E` then exports only the selected lines. `Ctrl+J` exception reports |
-| Vouchers | `Ctrl+I` more details (bank, TDS, e-invoice…); `Ctrl+T` marks a voucher post-dated; `Ctrl+Alt+C` / `Ctrl+Alt+V` copy and paste a field |
+| Reports | `Ctrl+F` filters lines; `Space` selects a line, `Shift+Space` all, `Shift+↑/↓` extend, `Ctrl+Shift+Home/End` to the top/end, `Ctrl+Alt+I` inverts; `Ctrl+E` then exports only the selected lines. `Shift+Enter` expands or collapses a line. `Ctrl+J` exception reports |
+| Vouchers | `Ctrl+I` more details (bank, TDS, e-invoice…); `Ctrl+T` marks a voucher post-dated; `Ctrl+Alt+C` / `Ctrl+Alt+V` copy and paste a field; `Ctrl+C` / `Ctrl+V` work in any text field; `Alt+4` / `Ctrl+4` types ₹ |
 | Updates | `F1` → `U` asks GitHub for the latest release and opens the download page. Nothing is downloaded or installed by itself; back up first |
 | Safety | Every save is flushed to disk and the previous version is kept as `.bak`; a file damaged by a power cut is restored from it when the company opens (the damaged copy is kept aside). Opt-in error log stays on your computer |
 
@@ -85,7 +95,7 @@ Rules used (checked 6 Dec 2026; confirm with your tax adviser): e-invoices older
 | Split company | `Alt+Y` → `T`: two new companies at a financial-year start, balances and stock carried forward |
 | Group company | `Alt+K` → `G`: pick member companies; reports show them together (read-only) |
 | Server mode (LAN) | On the computer that keeps the data: `Alt+Y` → `V` → Run as Server. On the others: `Alt+Y` → `V` → Find Servers or Connect by Address. A voucher being altered by one user is locked for the others; reports refresh by themselves |
-| Headless server | `LedgerKey-1.0.0-portable.exe --server --data "D:\LedgerKey\Data" --port 9050` |
+| Headless server | `LedgerKey-1.0.1-portable.exe --server --data "D:\LedgerKey\Data" --port 9050` |
 | Hindi | `Ctrl+K` display language; `Ctrl+W` data-entry language (type phonetically: `raam` → राम, `bhaarat` → भारत) |
 
 Amount fields accept arithmetic (`1200*3+500`). Date fields accept `1`, `1-4`, `1/4/26` or `1-Apr-2026`. In any list, type part of a name, use ↑ ↓ and press `Enter`; `Alt+C` creates a new master without leaving the screen.
@@ -95,9 +105,10 @@ Amount fields accept arithmetic (`1200*3+500`). Date fields accept `1`, `1-4`, `
 ```
 npm install
 npm start                       # run the desktop app
-npm test                        # engine, inventory, GST, online GST, TDS, banking, sharing, migration, security, language and server tests (incl. 25-user load test)
+npm test                        # 137 engine, inventory, GST, online GST, TDS, banking, sharing, migration, security, language, server and whole-year workflow tests (incl. 25-user load test)
 npm run server -- --data DIR    # headless LAN server with Node
-node test/e2e-v1.mjs URL        # keyboard-only UI tests in Chrome (serve renderer/ over http first); also e2e, e2e-extra, e2e-inventory, e2e-gst, e2e-security, e2e-gst-online, e2e-tds, e2e-banking, e2e-share
+node test/e2e-v1.mjs URL        # keyboard-only UI tests in Chrome (serve renderer/ over http first); also e2e, e2e-extra, e2e-inventory, e2e-gst, e2e-security, e2e-gst-online, e2e-tds, e2e-banking, e2e-share, e2e-shortcuts
+node test/e2e-crawl.mjs         # opens every screen, menu item and voucher type with a year of data, in English, dark mode, Hindi and Gujarati (~7 min)
 node test/perf.mjs 100000       # performance at 1 lakh vouchers
 node test/shortcut-coverage.mjs # writes docs/SHORTCUT-COVERAGE.md
 xvfb-run node test/electron-smoke.mjs
